@@ -161,8 +161,8 @@ impl WikiCraftApp {
         if app.stats.page_count == 0 {
             app.seed_demo();
             app.load_page("company/handbook");
-            app.status_msg = "Initialized starter Company Wiki (handbook, SOPs, policies, ADRs)."
-                .to_string();
+            app.status_msg =
+                "Initialized starter Company Wiki (handbook, SOPs, policies, ADRs).".to_string();
         }
         app
     }
@@ -360,8 +360,7 @@ impl WikiCraftApp {
                     self.status_msg =
                         format!("Successfully pushed {count} pages to {repo} wiki ({info})");
                 } else {
-                    self.status_msg =
-                        format!("Exported {count} pages locally to wiki, but {info}");
+                    self.status_msg = format!("Exported {count} pages locally to wiki, but {info}");
                 }
             }
             Err(e) => {
@@ -602,11 +601,7 @@ impl WikiCraftApp {
 
             if standalone {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mode_icon = if self.settings.dark {
-                        "Light"
-                    } else {
-                        "Dark"
-                    };
+                    let mode_icon = if self.settings.dark { "Light" } else { "Dark" };
                     if ui
                         .button(mode_icon)
                         .on_hover_text("Toggle High-Contrast Light/Dark mode")
