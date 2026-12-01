@@ -1,6 +1,8 @@
 # WikiCraft: Product Requirements Document
 
-Status 13 November 2026. FTS5, wiki-links, ADR state, and a GitHub wiki export exist. The test suite is five functions under version 0.3.0. The window has File, Edit, View, Window, and Help. View switches Pages, ADRs, Search, and Graph. The New, Open, and Save rows below are still the target. Undo, cut, and the canvas items are on the menu and disabled.
+Status 1 December 2026. The window has all eight menus: File, Edit, View, Insert, Modify, Commands, Window, and Help, in English and German. File has New Page, Save Page, Import Folder, Export Static Site, Open Site Folder, and Refresh. Insert adds a wiki-link, code block, table, or heading at the editor cursor and creates a new proposed ADR. Modify has Edit Page, Discard Changes, and Tidy Markdown. Commands runs search, the demo seed, MCD section ingest, GitHub wiki pull, push, and status, and site export. Open Recent, Save As, Find / Replace, Rename Slug, Update ADR Status, and Refactor Links below are still the target. Undo and the canvas items are still disabled.
+
+Earlier status, 13 November 2026: FTS5, wiki-links, ADR state, and a GitHub wiki export exist. The test suite is five functions under version 0.3.0. The window has File, Edit, View, Window, and Help. View switches Pages, ADRs, Search, and Graph. The New, Open, and Save rows below are still the target. Undo, cut, and the canvas items are on the menu and disabled.
 
 ## 1. Executive Summary
 

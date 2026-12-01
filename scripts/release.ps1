@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    wikicraft release: gates, release build, smoke, exes + launcher zip + mcpb bundle, checksums.
+    wikicraft release: gates, release build, smoke, exes + launcher zip + NSIS installer + mcpb bundle, checksums.
 
 .DESCRIPTION
     Pure-Rust egui + MCP release pipeline. Ships as plain executables,
@@ -15,6 +15,10 @@
 .PARAMETER SkipMcpb
     Skip the mcpb bundle.
 
+.PARAMETER SkipInstaller
+    Skip the NSIS per-user installer (dist/<repo>-<version>-setup.exe).
+    Without this switch, makensis must be on PATH or in Program Files (x86)\NSIS.
+
 .PARAMETER Publish
     After a successful build: create the git tag, push it, create the GitHub release with
     CHANGELOG_LATEST.md as notes and upload the artifacts. Requires gh and a clean main branch.
@@ -26,6 +30,7 @@
 param(
     [switch]$SkipGates,
     [switch]$SkipMcpb,
+    [switch]$SkipInstaller,
     [switch]$Publish
 )
 
@@ -112,6 +117,21 @@ $zip = Join-Path $Dist "$RepoName-$Version-windows-x64-portable.zip"
 Compress-Archive -Path $app, $cli -DestinationPath $zip -Force
 Write-Ok "launcher zip: $(Split-Path -Leaf $zip)"
 $assets += $zip
+
+if (-not $SkipInstaller) {
+    $nsis = Get-Command makensis -ErrorAction SilentlyContinue
+    $makensis = if ($nsis) { $nsis.Source } else { Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
+    if (-not (Test-Path $makensis)) { Fail 'makensis not found: install NSIS (winget install NSIS.NSIS) or pass -SkipInstaller' }
+    $setup = Join-Path $Dist "$RepoName-$Version-setup.exe"
+    & $makensis /V2 `
+        '/DPRODUCT_NAME=WikiCraft' "/DPRODUCT_ID=$RepoName" "/DPRODUCT_VERSION=$Version" `
+        '/DAPP_EXE=wikicraft.exe' '/DCLI_EXE=wikicraft-mcp.exe' `
+        "/DBIN_DIR=$(Join-Path $RepoRoot 'target\release')" "/DSRC_DIR=$RepoRoot" "/DOUT_FILE=$setup" `
+        (Join-Path $RepoRoot 'installer\craft-installer.nsi')
+    Need $LASTEXITCODE 'makensis'
+    Write-Ok "installer: $(Split-Path -Leaf $setup) ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)"
+    $assets += $setup
+}
 
 if (-not $SkipMcpb) {
     $bunx = Join-Path $env:USERPROFILE '.bun\bin\bunx.exe'

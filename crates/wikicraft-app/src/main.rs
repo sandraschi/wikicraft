@@ -1,19 +1,25 @@
 //! `wikicraft`: Standalone binary entrypoint for WikiCraft Studio.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use craft_biz_ui::{bookend, shell};
+use craft_biz_ui::shell;
 use eframe::egui;
 use wikicraft_app::WikiCraftApp;
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--smoke") {
-        if let Err(e) = bookend::smoke("WikiCraft", env!("CARGO_PKG_VERSION"), "wiki") {
-            eprintln!("smoke: menu: {e}");
-            std::process::exit(1);
+        // Tier 4: the real WikiCraft menu bar in both languages, the Help
+        // suite, no shared shortcuts, and no tofu in labels.
+        match wikicraft_app::menus::menu_check() {
+            Ok(v) => {
+                println!("smoke: ok (wikicraft) {v}");
+                return Ok(());
+            }
+            Err(e) => {
+                eprintln!("smoke: menu: {e}");
+                std::process::exit(1);
+            }
         }
-        println!("smoke: ok (wikicraft)");
-        return Ok(());
     }
 
     let app = match WikiCraftApp::open_default() {
