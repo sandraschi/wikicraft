@@ -39,9 +39,9 @@ Tier 1: Core Engine ──> Tier 2: MCP / CLI ──> Tier 3: Desktop UI ──>
 - [x] Split-pane editor, incoming backlinks drawer, and ADR registry view.
 
 ### Tier 4 - Craft Menu Bar Standard, Help Suite & Hardened Verification
-- [ ] Universal 8-menu bar (`File`, `Edit`, `View`, `Insert`, `Modify`, `Commands`, `Window`, `Help`) with `switch_on_hover`.
-- [ ] Mandatory 5-dialog Help suite (`Command Palette...`, `Keyboard Shortcuts...`, `Project Files & Docs...`, `Licenses & Notices...`, `About WikiCraft`).
-- [ ] Fleet UI/UX Pattern 2 adherence: viewport-centric navigation, top button row mapped to View toggles, panel visibility managed via `View` / `Window`.
-- [ ] Tofu Guard verification (100% font glyph coverage, zero tofu placeholder boxes).
-- [ ] Headless `--smoke` parity validation.
-- [ ] Standalone release binary packaging and NSIS installer.
+- [x] Universal 8-menu bar (`File`, `Edit`, `View`, `Insert`, `Modify`, `Commands`, `Window`, `Help`) with `switch_on_hover` (via `craft_biz_ui::bookend`; WikiCraft items in `crates/wikicraft-app/src/menus.rs`, English and German).
+- [x] Mandatory 5-dialog Help suite (`Command Palette...`, `Keyboard Shortcuts...`, `Project Files & Docs...`, `Licenses & Notices...`, `About WikiCraft`). The shared bookend binds the palette to `Ctrl+Shift+P` and shortcuts to `Ctrl+/`; `Ctrl+K` inserts a wiki-link here.
+- [x] Fleet UI/UX Pattern 2 adherence: the top button row and the menus go through one action dispatcher (`apply_action`); the Ingest, GitHub Wiki and Export drawers are View toggles. Docking panels (`Window > Reset Panel Layout`) is not built and stays disabled.
+- [x] Tofu Guard verification (every menu label, hint and top-row label, both languages, against the bundled fonts; unit test and `--smoke`).
+- [x] Headless `--smoke` parity validation (`wikicraft --smoke` checks the real WikiCraft menus, not the bare bookend).
+- [ ] Standalone release binary packaging and NSIS installer: `scripts/release.ps1` now builds `dist/wikicraft-<version>-setup.exe` with `installer/craft-installer.nsi` (skip with `-SkipInstaller`). Not yet run on Windows; tick this after the first successful release run.

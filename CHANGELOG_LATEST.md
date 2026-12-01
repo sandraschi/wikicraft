@@ -1,3 +1,10 @@
+## Unreleased
+
+- Tier 4 menu bar: File, Edit, View, Insert, Modify, Commands, Window, Help, in English and German. New Page (Ctrl+N), Save Page (Ctrl+S), Import Folder (Ctrl+O), Export Static Site (Ctrl+E), Refresh (F5), Edit Page (F2), wiki-link insert (Ctrl+K), search (Ctrl+Shift+F).
+- Insert places snippets at the editor cursor. Create ADR Record adds the next numbered proposed ADR.
+- `wikicraft --smoke` checks the real menus: Help suite, no shortcut used twice, no tofu.
+- `scripts/release.ps1` builds the NSIS per-user installer (`-SkipInstaller` to skip).
+
 ## WikiCraft v0.3.1
 
 - Accepting an ADR emits one bus event. The demo seed is marked as demo.

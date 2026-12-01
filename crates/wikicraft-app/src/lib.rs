@@ -1,9 +1,10 @@
 //! `wikicraft-app`: Native eframe/egui desktop studio for WikiCraft.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod menus;
+
 use craft_biz::bus::Bus;
 use craft_biz_ui::bookend::{self, Bar, Spec};
-use craft_biz_ui::menu::Item;
 use craft_biz_ui::shell::{self, settings_path, UiSettings};
 use craft_biz_ui::theme::{self, Tone};
 use craft_biz_ui::widgets;
@@ -55,7 +56,12 @@ pub struct WikiCraftApp {
     export_site_path: String,
     last_export_info: Option<String>,
     bar: Bar,
+    /// Set by File > New Page: focus the new-page id field next frame.
+    focus_new_page: bool,
 }
+
+/// Widget id of the page editor, so Insert can place text at its cursor.
+const EDITOR_ID: &str = "wikicraft_edit_content";
 
 impl WikiCraftApp {
     pub fn open(db_path: PathBuf) -> Result<Self, String> {
@@ -156,6 +162,7 @@ impl WikiCraftApp {
             export_site_path: default_export,
             last_export_info: None,
             bar: Bar::new(),
+            focus_new_page: false,
         };
         app.reload();
         if app.stats.page_count == 0 {
@@ -447,23 +454,20 @@ fn locate_mcd_root() -> Option<PathBuf> {
 impl WikiCraftApp {
     fn paint_menu(&mut self, ui: &mut egui::Ui) {
         let docs = bookend::repo_docs(env!("CARGO_MANIFEST_DIR"));
+        let lang_de = self.settings.lang != "en";
+        let (file, view, middle) = menus::app_menus(&self.menu_state(), lang_de);
         let spec = Spec {
             name: "WikiCraft",
             version: env!("CARGO_PKG_VERSION"),
-            description: "Pages, ADRs, and the demo seed.",
+            description: "Local-first Markdown wiki with FTS5 search, ADRs, and GitHub Wiki sync.",
             repository: "https://github.com/sandraschi/wikicraft",
             docs: &docs,
             dark: self.settings.dark,
             zoom: self.settings.zoom,
-            lang_de: self.settings.lang != "en",
-            file: vec![Item::action("Refresh", "app.refresh")],
-            view: vec![
-                Item::action("Pages", "view.pages").checked(self.view == View::Pages),
-                Item::action("ADRs", "view.adrs").checked(self.view == View::Adrs),
-                Item::action("Search", "view.search").checked(self.view == View::Search),
-                Item::action("Graph", "view.graph").checked(self.view == View::Graph),
-            ],
-            middle: Vec::new(),
+            lang_de,
+            file,
+            view,
+            middle,
         };
         let change = self.bar.show(ui, &spec);
         if let Some(dark) = change.dark {
@@ -476,13 +480,150 @@ impl WikiCraftApp {
             self.settings.lang = if lang_de { "de" } else { "en" }.into();
             let _ = self.settings.save(&self.settings_file);
         }
-        match change.action.as_deref() {
-            Some("app.refresh") => self.reload(),
-            Some("view.pages") => self.view = View::Pages,
-            Some("view.adrs") => self.view = View::Adrs,
-            Some("view.search") => self.view = View::Search,
-            Some("view.graph") => self.view = View::Graph,
-            _ => {}
+        if let Some(id) = change.action {
+            let ctx = ui.ctx().clone();
+            self.apply_action(&ctx, &id);
+        }
+    }
+
+    fn menu_state(&self) -> menus::MenuState {
+        menus::MenuState {
+            view: match self.view {
+                View::Pages => 0,
+                View::Adrs => 1,
+                View::Search => 2,
+                View::Graph => 3,
+            },
+            has_page: self.selected_page.is_some(),
+            editing: self.is_editing,
+            import_drawer: self.show_import_bar,
+            gh_drawer: self.show_gh_wiki_bar,
+            export_drawer: self.show_export_bar,
+            mcd_found: locate_mcd_root().is_some(),
+        }
+    }
+
+    /// One entry point for menu items, the palette, and the top button row
+    /// (Pattern 2: the buttons are accelerators for these same actions).
+    fn apply_action(&mut self, ctx: &egui::Context, id: &str) {
+        match id {
+            "app.refresh" => {
+                self.reload();
+                self.status_msg = "Reloaded".to_string();
+            }
+            "view.pages" => self.view = View::Pages,
+            "view.adrs" => self.view = View::Adrs,
+            "view.search" => self.view = View::Search,
+            "view.graph" => self.view = View::Graph,
+            "view.import_drawer" => self.show_import_bar = !self.show_import_bar,
+            "view.gh_drawer" => self.show_gh_wiki_bar = !self.show_gh_wiki_bar,
+            "view.export_drawer" => self.show_export_bar = !self.show_export_bar,
+            "file.new_page" => {
+                self.view = View::Pages;
+                self.focus_new_page = true;
+                self.status_msg = "Enter an id and a title, then press New page.".to_string();
+            }
+            "file.save_page" => self.save_current_page(),
+            "file.import" => self.show_import_bar = true,
+            "file.export" => self.show_export_bar = true,
+            "file.open_site" => self.open_site_folder(),
+            "insert.link" => self.insert_snippet(ctx, "[[page-id]]"),
+            "insert.code" => self.insert_snippet(ctx, "\n```text\n\n```\n"),
+            "insert.table" => self.insert_snippet(
+                ctx,
+                "\n| Column | Column |\n| ------ | ------ |\n| Value  | Value  |\n",
+            ),
+            "insert.heading" => self.insert_snippet(ctx, "\n## Heading\n"),
+            "insert.adr" => self.create_adr(),
+            "modify.edit" => {
+                if self.selected_page.is_some() {
+                    self.view = View::Pages;
+                    self.is_editing = true;
+                }
+            }
+            "modify.discard" => {
+                if let Some(p) = &self.selected_page {
+                    self.edit_title = p.title.clone();
+                    self.edit_content = p.content.clone();
+                }
+                self.is_editing = false;
+                self.status_msg = "Changes discarded.".to_string();
+            }
+            "modify.tidy" => {
+                if self.is_editing {
+                    self.edit_content = menus::tidy_markdown(&self.edit_content);
+                    self.status_msg = "Markdown tidied (not saved yet).".to_string();
+                }
+            }
+            "cmd.search" => {
+                self.view = View::Search;
+                self.run_search();
+            }
+            "cmd.seed" => self.seed_demo(),
+            "cmd.gh_pull" => self.pull_gh_wiki(),
+            "cmd.gh_push" => self.push_gh_wiki(),
+            "cmd.gh_status" => {
+                self.show_gh_wiki_bar = true;
+                self.check_gh_wiki_status();
+            }
+            "cmd.export" => self.export_site(),
+            other => {
+                if let Some(dir) = other.strip_prefix("cmd.mcd.") {
+                    if let Some(mcd) = locate_mcd_root() {
+                        let label = menus::MCD_SECTIONS
+                            .iter()
+                            .find(|(d, _, _)| *d == dir)
+                            .map(|(_, en, _)| format!("MCD {en}"))
+                            .unwrap_or_else(|| format!("MCD {dir}"));
+                        self.import_path(&mcd.join(dir), &label);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Insert at the editor cursor (end of text when there is no cursor).
+    fn insert_snippet(&mut self, ctx: &egui::Context, snippet: &str) {
+        if !self.is_editing {
+            return;
+        }
+        let id = egui::Id::unique(EDITOR_ID);
+        let mut state = egui::TextEdit::load_state(ctx, id);
+        let at = state
+            .as_ref()
+            .and_then(|s| s.cursor.char_range())
+            .map(|r| usize::from(r.primary.index))
+            .unwrap_or_else(|| self.edit_content.chars().count());
+        let (text, after) = menus::insert_at(&self.edit_content, at, snippet);
+        self.edit_content = text;
+        if let Some(s) = state.as_mut() {
+            let c = egui::text::CCursor::new(after);
+            s.cursor
+                .set_char_range(Some(egui::text::CCursorRange::one(c)));
+            s.clone().store(ctx, id);
+        }
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+
+    /// New proposed ADR with the next free number; shown in the ADR matrix.
+    fn create_adr(&mut self) {
+        let id = menus::next_adr_id(self.adrs_list.iter().map(|a| a.id.as_str()));
+        let cmd = Command::AdrSave {
+            id: id.clone(),
+            title: "New decision".to_string(),
+            status: "proposed".to_string(),
+            context: String::new(),
+            decision: String::new(),
+            consequences: String::new(),
+            superseded_by: None,
+        };
+        match dispatch(&cmd, &mut self.ctx) {
+            Ok(_) => {
+                self.reload();
+                self.view = View::Adrs;
+                self.status_msg = format!("Created {id} (proposed).");
+            }
+            Err(e) => self.status_msg = format!("Failed to create ADR: {e}"),
         }
     }
 }
@@ -547,9 +688,9 @@ impl WikiCraftApp {
                 self.view = View::Search;
             }
 
-            if ui.button("Refresh").clicked() {
-                self.reload();
-                self.status_msg = "Reloaded".to_string();
+            let ctx = ui.ctx().clone();
+            if ui.button("Refresh").on_hover_text("F5").clicked() {
+                self.apply_action(&ctx, "app.refresh");
             }
 
             if ui
@@ -557,7 +698,7 @@ impl WikiCraftApp {
                 .on_hover_text("Insert starter Company Handbook, SOPs, policies, and ADRs")
                 .clicked()
             {
-                self.seed_demo();
+                self.apply_action(&ctx, "cmd.seed");
             }
 
             let import_text = if self.show_import_bar {
@@ -567,10 +708,10 @@ impl WikiCraftApp {
             };
             if ui
                 .button(import_text)
-                .on_hover_text("Open MCD and directory import tools")
+                .on_hover_text("Open MCD and directory import tools (View > Ingest Drawer)")
                 .clicked()
             {
-                self.show_import_bar = !self.show_import_bar;
+                self.apply_action(&ctx, "view.import_drawer");
             }
 
             let gh_text = if self.show_gh_wiki_bar {
@@ -580,10 +721,10 @@ impl WikiCraftApp {
             };
             if ui
                 .button(gh_text)
-                .on_hover_text("Open GitHub Wiki synchronization drawer")
+                .on_hover_text("Open GitHub Wiki synchronization drawer (View > GitHub Wiki Drawer)")
                 .clicked()
             {
-                self.show_gh_wiki_bar = !self.show_gh_wiki_bar;
+                self.apply_action(&ctx, "view.gh_drawer");
             }
 
             let site_text = if self.show_export_bar {
@@ -593,10 +734,10 @@ impl WikiCraftApp {
             };
             if ui
                 .button(site_text)
-                .on_hover_text("Export wiki to standalone static HTML website (GitHub Pages ready)")
+                .on_hover_text("Export wiki to standalone static HTML website, GitHub Pages ready (View > Export Drawer)")
                 .clicked()
             {
-                self.show_export_bar = !self.show_export_bar;
+                self.apply_action(&ctx, "view.export_drawer");
             }
 
             if standalone {
@@ -824,12 +965,17 @@ impl WikiCraftApp {
                             ui.set_width(280.0);
                             ui.horizontal_wrapped(|ui| {
                                 let id_lbl = ui.label("New id");
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut self.new_id)
-                                        .hint_text("ops/runbook")
-                                        .desired_width(90.0),
-                                )
-                                .labelled_by(id_lbl.id);
+                                let id_edit = ui
+                                    .add(
+                                        egui::TextEdit::singleline(&mut self.new_id)
+                                            .hint_text("ops/runbook")
+                                            .desired_width(90.0),
+                                    )
+                                    .labelled_by(id_lbl.id);
+                                if self.focus_new_page {
+                                    id_edit.request_focus();
+                                    self.focus_new_page = false;
+                                }
                                 let title_lbl = ui.label("Title");
                                 ui.add(
                                     egui::TextEdit::singleline(&mut self.new_title)
@@ -943,6 +1089,7 @@ impl WikiCraftApp {
                                         .show(ui, |ui| {
                                             ui.add(
                                                 egui::TextEdit::multiline(&mut self.edit_content)
+                                                    .id(egui::Id::unique(EDITOR_ID))
                                                     .font(egui::TextStyle::Monospace)
                                                     .desired_width(f32::INFINITY)
                                                     .desired_rows(22),
