@@ -161,10 +161,9 @@ fn main() -> ExitCode {
     let db_path = cli.db.unwrap_or_else(default_db);
 
     let is_mcp = matches!(cli.cmd, Some(Cmd::Mcp));
-    if !is_mcp {
-        if let Some(parent) = db_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
+    // Every mode, MCP included: on a fresh install MCP is often the first start.
+    if let Some(parent) = db_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
     }
 
     let store = match Store::open(&db_path) {
