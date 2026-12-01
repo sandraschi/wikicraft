@@ -240,6 +240,9 @@ impl VaultIndex {
             }
         }
 
+        if report.indexed + report.moved + report.removed > 0 {
+            crate::query::resolve_links(&tx)?;
+        }
         index::set_meta(&tx, "last_full_scan", &chrono::Utc::now().to_rfc3339())?;
         tx.commit()?;
         Ok(report)
@@ -278,6 +281,7 @@ impl VaultIndex {
                     Some((id, ..)) => {
                         let tx = self.conn.transaction()?;
                         index::delete_note(&tx, id)?;
+                        crate::query::resolve_links(&tx)?;
                         tx.commit()?;
                         Ok(true)
                     }
@@ -311,6 +315,7 @@ impl VaultIndex {
                     &note,
                     warning.as_deref(),
                 )?;
+                crate::query::resolve_links(&tx)?;
                 true
             }
         };

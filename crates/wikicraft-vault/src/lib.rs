@@ -7,6 +7,7 @@ pub mod error;
 pub mod index;
 pub mod links;
 pub mod note;
+pub mod query;
 pub mod registry;
 pub mod sync;
 
@@ -14,5 +15,6 @@ pub use error::VaultError;
 pub use index::VaultIndex;
 pub use links::extract_wiki_links;
 pub use note::{decode, parse_note, ParsedNote};
+pub use query::{NoteHit, NoteRecord, SearchType, VaultStatus};
 pub use sync::SyncReport;
 pub use registry::{Registry, VaultEntry};
