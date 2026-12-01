@@ -3903,6 +3903,7 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "wikicraft-store",
+ "wikicraft-vault",
 ]
 
 [[package]]

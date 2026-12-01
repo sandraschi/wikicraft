@@ -4,7 +4,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod error;
+pub mod links;
+pub mod note;
 pub mod registry;
 
 pub use error::VaultError;
+pub use links::extract_wiki_links;
+pub use note::{decode, parse_note, ParsedNote};
 pub use registry::{Registry, VaultEntry};
