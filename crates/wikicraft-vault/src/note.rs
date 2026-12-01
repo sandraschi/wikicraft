@@ -112,7 +112,7 @@ fn string_field(fm: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn file_stem(rel_path: &str) -> String {
+pub(crate) fn file_stem(rel_path: &str) -> String {
     let name = rel_path.rsplit('/').next().unwrap_or(rel_path);
     match name.rsplit_once('.') {
         Some((stem, _)) if !stem.is_empty() => stem.to_string(),

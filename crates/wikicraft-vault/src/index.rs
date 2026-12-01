@@ -1,0 +1,240 @@
+//! The per-vault index database. Disposable: it can be deleted and rebuilt from the files.
+
+use crate::error::VaultError;
+use crate::note::{file_stem, ParsedNote};
+use rusqlite::{params, Connection, Transaction};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const SCHEMA: &str = "
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    stem_lc TEXT NOT NULL,
+    title TEXT NOT NULL,
+    title_lc TEXT NOT NULL,
+    permalink TEXT,
+    note_type TEXT,
+    mtime_ns INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    content_hash TEXT NOT NULL,
+    frontmatter_json TEXT NOT NULL,
+    body TEXT NOT NULL,
+    warning TEXT,
+    indexed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notes_title_lc ON notes(title_lc);
+CREATE INDEX IF NOT EXISTS notes_stem_lc ON notes(stem_lc);
+CREATE INDEX IF NOT EXISTS notes_permalink ON notes(permalink);
+CREATE INDEX IF NOT EXISTS notes_hash ON notes(content_hash);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body, tags);
+
+CREATE TABLE IF NOT EXISTS tags (
+    note_id INTEGER NOT NULL,
+    tag TEXT NOT NULL,
+    tag_lc TEXT NOT NULL,
+    PRIMARY KEY (note_id, tag)
+);
+CREATE INDEX IF NOT EXISTS tags_tag_lc ON tags(tag_lc);
+
+CREATE TABLE IF NOT EXISTS links (
+    source_id INTEGER NOT NULL,
+    target_raw TEXT NOT NULL,
+    target_id INTEGER,
+    PRIMARY KEY (source_id, target_raw)
+);
+CREATE INDEX IF NOT EXISTS links_target ON links(target_id);
+
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+";
+
+/// An open index for one vault.
+pub struct VaultIndex {
+    pub(crate) conn: Connection,
+    pub(crate) root: PathBuf,
+}
+
+/// What identifies the state of a file on disk.
+pub(crate) struct FileStamp {
+    pub mtime_ns: i64,
+    pub size: i64,
+    pub hash: String,
+}
+
+impl VaultIndex {
+    /// Open (and create if needed) the index at `index_path` for the vault folder `root`.
+    /// Only the index file and its folder are created; `root` is not touched.
+    pub fn open(index_path: &Path, root: &Path) -> Result<VaultIndex, VaultError> {
+        if let Some(parent) = index_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let conn = Connection::open(index_path)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        conn.execute_batch(SCHEMA)?;
+        Ok(VaultIndex {
+            conn,
+            root: root.to_path_buf(),
+        })
+    }
+
+    /// The vault folder this index describes.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+}
+
+pub(crate) fn stem_lc(rel: &str) -> String {
+    file_stem(rel).to_lowercase()
+}
+
+/// Insert a note (`id` is `None`) or replace everything stored for an existing one.
+pub(crate) fn write_note(
+    tx: &Transaction<'_>,
+    id: Option<i64>,
+    rel: &str,
+    stamp: &FileStamp,
+    note: &ParsedNote,
+    warning: Option<&str>,
+) -> Result<i64, VaultError> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let id = match id {
+        Some(id) => {
+            tx.execute(
+                "UPDATE notes SET path = ?2, stem_lc = ?3, title = ?4, title_lc = ?5,
+                    permalink = ?6, note_type = ?7, mtime_ns = ?8, size = ?9, content_hash = ?10,
+                    frontmatter_json = ?11, body = ?12, warning = ?13, indexed_at = ?14
+                 WHERE id = ?1",
+                params![
+                    id,
+                    rel,
+                    stem_lc(rel),
+                    note.title,
+                    note.title.to_lowercase(),
+                    note.permalink,
+                    note.note_type,
+                    stamp.mtime_ns,
+                    stamp.size,
+                    stamp.hash,
+                    note.frontmatter_json,
+                    note.body,
+                    warning,
+                    now
+                ],
+            )?;
+            tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [id])?;
+            tx.execute("DELETE FROM tags WHERE note_id = ?1", [id])?;
+            tx.execute("DELETE FROM links WHERE source_id = ?1", [id])?;
+            id
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO notes (path, stem_lc, title, title_lc, permalink, note_type,
+                    mtime_ns, size, content_hash, frontmatter_json, body, warning, indexed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    rel,
+                    stem_lc(rel),
+                    note.title,
+                    note.title.to_lowercase(),
+                    note.permalink,
+                    note.note_type,
+                    stamp.mtime_ns,
+                    stamp.size,
+                    stamp.hash,
+                    note.frontmatter_json,
+                    note.body,
+                    warning,
+                    now
+                ],
+            )?;
+            tx.last_insert_rowid()
+        }
+    };
+    tx.execute(
+        "INSERT INTO notes_fts (rowid, title, body, tags) VALUES (?1, ?2, ?3, ?4)",
+        params![id, note.title, note.body, note.tags.join(" ")],
+    )?;
+    for tag in &note.tags {
+        tx.execute(
+            "INSERT OR IGNORE INTO tags (note_id, tag, tag_lc) VALUES (?1, ?2, ?3)",
+            params![id, tag, tag.to_lowercase()],
+        )?;
+    }
+    for link in &note.links {
+        tx.execute(
+            "INSERT OR IGNORE INTO links (source_id, target_raw, target_id) VALUES (?1, ?2, NULL)",
+            params![id, link],
+        )?;
+    }
+    Ok(id)
+}
+
+/// Remove everything stored for a note. Links that pointed at it become unresolved.
+pub(crate) fn delete_note(tx: &Transaction<'_>, id: i64) -> Result<(), VaultError> {
+    tx.execute("DELETE FROM notes WHERE id = ?1", [id])?;
+    tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [id])?;
+    tx.execute("DELETE FROM tags WHERE note_id = ?1", [id])?;
+    tx.execute("DELETE FROM links WHERE source_id = ?1", [id])?;
+    tx.execute(
+        "UPDATE links SET target_id = NULL WHERE target_id = ?1",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// A file with the same content appeared under a new path: keep the row, change where it lives.
+/// The body is not re-indexed; only the title can differ (when it came from the file name).
+pub(crate) fn move_note(
+    tx: &Transaction<'_>,
+    id: i64,
+    rel: &str,
+    title: &str,
+    stamp: &FileStamp,
+) -> Result<(), VaultError> {
+    tx.execute(
+        "UPDATE notes SET path = ?2, stem_lc = ?3, title = ?4, title_lc = ?5,
+            mtime_ns = ?6, size = ?7 WHERE id = ?1",
+        params![
+            id,
+            rel,
+            stem_lc(rel),
+            title,
+            title.to_lowercase(),
+            stamp.mtime_ns,
+            stamp.size
+        ],
+    )?;
+    tx.execute(
+        "UPDATE notes_fts SET title = ?2 WHERE rowid = ?1",
+        params![id, title],
+    )?;
+    Ok(())
+}
+
+/// The content is the same but the file's mtime or size stamp differs: remember the new stamp.
+pub(crate) fn touch_note(
+    tx: &Transaction<'_>,
+    id: i64,
+    stamp: &FileStamp,
+) -> Result<(), VaultError> {
+    tx.execute(
+        "UPDATE notes SET mtime_ns = ?2, size = ?3 WHERE id = ?1",
+        params![id, stamp.mtime_ns, stamp.size],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn set_meta(tx: &Transaction<'_>, key: &str, value: &str) -> Result<(), VaultError> {
+    tx.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+    Ok(())
+}
