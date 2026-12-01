@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/wikicraft-store",
+    "crates/wikicraft-vault",
     "crates/wikicraft-core",
     "crates/wikicraft-mcp",
     "crates/wikicraft-app",
