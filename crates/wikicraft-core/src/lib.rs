@@ -71,6 +71,45 @@ pub enum Command {
         out_dir: PathBuf,
     },
     InboxDrain,
+    /// Register a folder of markdown notes as a vault (read-only until flipped).
+    VaultAdd {
+        name: String,
+        root: PathBuf,
+        default: bool,
+    },
+    VaultList,
+    /// Bring a vault's index in line with its files. Never writes to the vault.
+    VaultSync {
+        vault: Option<String>,
+    },
+    VaultStatus {
+        vault: Option<String>,
+    },
+    VaultSearch {
+        vault: Option<String>,
+        text: String,
+        search_type: String,
+        limit: usize,
+    },
+    VaultRead {
+        vault: Option<String>,
+        identifier: String,
+    },
+}
+
+/// Open the index of a registered vault (the default vault for `None`).
+fn open_vault(
+    vault: &Option<String>,
+) -> Result<(wikicraft_vault::VaultEntry, wikicraft_vault::VaultIndex), String> {
+    let reg = wikicraft_vault::Registry::load(&wikicraft_vault::Registry::default_path())
+        .map_err(|e| e.to_string())?;
+    let entry = reg
+        .get(vault.as_deref())
+        .map_err(|e| e.to_string())?
+        .clone();
+    let index = wikicraft_vault::VaultIndex::open(&reg.index_path(&entry.name), &entry.root)
+        .map_err(|e| e.to_string())?;
+    Ok((entry, index))
 }
 
 fn s<'a>(a: &'a Value, k: &str) -> Result<&'a str, String> {
@@ -1403,6 +1442,73 @@ pub fn dispatch(cmd: &Command, ctx: &mut Ctx) -> Result<Value, String> {
                 applied += 1;
             }
             Ok(json!({ "applied": applied, "rejected": 0 }))
+        }
+        Command::VaultAdd {
+            name,
+            root,
+            default,
+        } => {
+            let mut reg =
+                wikicraft_vault::Registry::load(&wikicraft_vault::Registry::default_path())
+                    .map_err(|e| e.to_string())?;
+            reg.add(name, root, *default).map_err(|e| e.to_string())?;
+            reg.save().map_err(|e| e.to_string())?;
+            let entry = reg.get(Some(name)).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "added": true,
+                "vault": entry,
+                "index": reg.index_path(name),
+                "registry": reg.path
+            }))
+        }
+        Command::VaultList => {
+            let reg = wikicraft_vault::Registry::load(&wikicraft_vault::Registry::default_path())
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "vaults": reg.vaults,
+                "count": reg.vaults.len(),
+                "registry": reg.path
+            }))
+        }
+        Command::VaultSync { vault } => {
+            let (entry, mut index) = open_vault(vault)?;
+            let report = index.reconcile().map_err(|e| e.to_string())?;
+            let status = index.status().map_err(|e| e.to_string())?;
+            Ok(json!({ "vault": entry.name, "report": report, "status": status }))
+        }
+        Command::VaultStatus { vault } => {
+            let (entry, index) = open_vault(vault)?;
+            let status = index.status().map_err(|e| e.to_string())?;
+            Ok(json!({
+                "vault": entry.name,
+                "root": entry.root,
+                "read_only": entry.read_only,
+                "status": status
+            }))
+        }
+        Command::VaultSearch {
+            vault,
+            text,
+            search_type,
+            limit,
+        } => {
+            let kind = wikicraft_vault::SearchType::parse(search_type).ok_or_else(|| {
+                format!("unknown search type {search_type:?}: use text, title, permalink or tag")
+            })?;
+            let (entry, index) = open_vault(vault)?;
+            let hits = index
+                .search(text, kind, *limit, 0)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({ "vault": entry.name, "count": hits.len(), "hits": hits }))
+        }
+        Command::VaultRead { vault, identifier } => {
+            let (entry, mut index) = open_vault(vault)?;
+            let path = index.resolve(identifier).map_err(|e| e.to_string())?;
+            // The file may have been edited by another program since the last sync.
+            index.refresh_note(&path).map_err(|e| e.to_string())?;
+            let note = index.get(&path).map_err(|e| e.to_string())?;
+            let backlinks = index.backlinks(&path).map_err(|e| e.to_string())?;
+            Ok(json!({ "vault": entry.name, "note": note, "backlinks": backlinks }))
         }
     }
 }

@@ -122,6 +122,54 @@ enum Cmd {
     },
     /// Run as MCP stdio server.
     Mcp,
+    /// Vault spaces: index a folder of markdown notes without ever writing to it.
+    Vault {
+        #[command(subcommand)]
+        cmd: VaultCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum VaultCmd {
+    /// Register a folder as a vault. New vaults are read-only.
+    Add {
+        /// Short name: lower-case letters, digits, '_' and '-'.
+        name: String,
+        /// The folder that holds the notes.
+        root: PathBuf,
+        /// Make this the default vault.
+        #[arg(long)]
+        default: bool,
+    },
+    /// List registered vaults.
+    List,
+    /// Bring the index in line with the files. Reads the vault, never writes to it.
+    Sync {
+        #[arg(long)]
+        vault: Option<String>,
+    },
+    /// Note, tag and link counts and the time of the last sync.
+    Status {
+        #[arg(long)]
+        vault: Option<String>,
+    },
+    /// Search a vault.
+    Search {
+        text: String,
+        #[arg(long)]
+        vault: Option<String>,
+        /// text (full text, boolean syntax), title, permalink or tag
+        #[arg(long = "type", default_value = "text")]
+        search_type: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
+    /// Read one note by path, permalink, title or file name.
+    Read {
+        identifier: String,
+        #[arg(long)]
+        vault: Option<String>,
+    },
 }
 
 struct Host {
@@ -261,6 +309,34 @@ fn main() -> ExitCode {
                 Cmd::GhPush { repo, message } => Command::GhWikiPush { repo, message },
                 Cmd::GhStatus { repo } => Command::GhWikiStatus { repo },
                 Cmd::InboxDrain => Command::InboxDrain,
+                Cmd::Vault { cmd } => match cmd {
+                    VaultCmd::Add {
+                        name,
+                        root,
+                        default,
+                    } => Command::VaultAdd {
+                        name,
+                        root,
+                        default,
+                    },
+                    VaultCmd::List => Command::VaultList,
+                    VaultCmd::Sync { vault } => Command::VaultSync { vault },
+                    VaultCmd::Status { vault } => Command::VaultStatus { vault },
+                    VaultCmd::Search {
+                        text,
+                        vault,
+                        search_type,
+                        limit,
+                    } => Command::VaultSearch {
+                        vault,
+                        text,
+                        search_type,
+                        limit,
+                    },
+                    VaultCmd::Read { identifier, vault } => {
+                        Command::VaultRead { vault, identifier }
+                    }
+                },
             };
 
             match dispatch(&cmd_target, &mut ctx) {

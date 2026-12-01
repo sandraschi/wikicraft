@@ -41,3 +41,21 @@ In accordance with [`CRAFT_MENU_BAR_STANDARD.md`](../../mcp-central-docs/standar
   - `Window`: Reset Layout, Reading Viewport, Page Tree Drawer, Backlinks Dock.
   - `Help` (Mandatory 5-Dialog Suite): `Command Palette...` (`Ctrl+K`), `Keyboard Shortcuts...` (`F1`), `Project Files & Docs...`, `Licenses & Notices...`, `About WikiCraft`.
 - **Behavioral Mechanics:** Smooth `switch_on_hover` between top-level menus, zero-unsafe immediate-mode rendering, and headless `--smoke` parity.
+
+## Vault spaces (memops functionality)
+
+Status 1 December 2026: tier V1 is built, CLI only and read-only. Design:
+`docs/specs/2026-12-01-vault-spaces-design.md`. Plan for V1: `docs/plans/2026-12-01-vault-spaces-v1.md`.
+
+A vault space serves an existing folder of markdown notes (Sandra's memops vault first) with the
+files as the source of truth and a disposable index outside the folder. The goal is that WikiCraft
+can take over from advanced-memory-mcp: same notes, same `adn_notes` / `adn_search` / `adn_nav`
+call shapes for agents, a write path that cannot half-write a note, and visible sync state.
+
+- Built (V1): crate `wikicraft-vault`; vault registry; index of frontmatter, tags, full text and
+  wiki-links; reconcile with move detection; identifier resolution; search by text, title,
+  permalink and tag; backlinks; `wikicraft-mcp vault add | list | sync | status | search | read`.
+- Not built: V2 MCP tools, `--adn-aliases`, note writing, watcher; V3 vault view in the app;
+  V4 semantic search; the cutover from memops.
+- Out of scope: memops distillers, skill tooling, import/export formats, LLM enrichment,
+  multi-machine sync.

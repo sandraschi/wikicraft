@@ -16,5 +16,5 @@ pub use index::VaultIndex;
 pub use links::extract_wiki_links;
 pub use note::{decode, parse_note, ParsedNote};
 pub use query::{NoteHit, NoteRecord, SearchType, VaultStatus};
-pub use sync::SyncReport;
 pub use registry::{Registry, VaultEntry};
+pub use sync::SyncReport;

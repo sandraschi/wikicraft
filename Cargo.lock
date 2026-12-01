@@ -3914,6 +3914,7 @@ dependencies = [
  "craft-biz",
  "serde",
  "serde_json",
+ "tempfile",
  "wikicraft-core",
  "wikicraft-store",
 ]

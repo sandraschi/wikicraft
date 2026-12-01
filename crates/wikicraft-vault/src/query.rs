@@ -70,7 +70,10 @@ fn count(conn: &Connection, sql: &str) -> Result<usize, VaultError> {
 /// All notes an identifier could mean, at the first level that matches anything:
 /// exact path, permalink, title, file stem (the last two ignoring case). A `memory://` URL
 /// is tried as written and then without its first segment (the project name).
-pub(crate) fn lookup(conn: &Connection, identifier: &str) -> Result<Vec<(i64, String)>, VaultError> {
+pub(crate) fn lookup(
+    conn: &Connection,
+    identifier: &str,
+) -> Result<Vec<(i64, String)>, VaultError> {
     let ident = identifier.trim();
     let mut candidates: Vec<String> = Vec::new();
     match ident.strip_prefix("memory://") {
@@ -166,7 +169,10 @@ impl VaultIndex {
     pub fn resolve(&self, identifier: &str) -> Result<String, VaultError> {
         let mut found = lookup(&self.conn, identifier)?;
         match found.len() {
-            0 => Err(VaultError::NotFound(format!("note {:?}", identifier.trim()))),
+            0 => Err(VaultError::NotFound(format!(
+                "note {:?}",
+                identifier.trim()
+            ))),
             1 => Ok(found.remove(0).1),
             _ => Err(VaultError::Ambiguous {
                 identifier: identifier.trim().to_string(),
@@ -200,8 +206,7 @@ impl VaultIndex {
                 },
             )
             .optional()?;
-        let (id, mut record) =
-            row.ok_or_else(|| VaultError::NotFound(format!("note {path:?}")))?;
+        let (id, mut record) = row.ok_or_else(|| VaultError::NotFound(format!("note {path:?}")))?;
         let mut st = self
             .conn
             .prepare_cached("SELECT tag FROM tags WHERE note_id = ?1 ORDER BY tag")?;
@@ -362,19 +367,21 @@ mod tests {
     #[test]
     fn resolve_ambiguous_title_lists_candidates() {
         let (_f, ix) = sample();
-        match ix.resolve("Twin") {
-            Err(VaultError::Ambiguous { candidates, .. }) => {
-                assert_eq!(candidates, vec!["a/dup.md", "b/dup.md"]);
-            }
-            other => panic!("expected Ambiguous, got {other:?}"),
-        }
+        let candidates = match ix.resolve("Twin") {
+            Err(VaultError::Ambiguous { candidates, .. }) => candidates,
+            _ => Vec::new(),
+        };
+        assert_eq!(candidates, vec!["a/dup.md", "b/dup.md"]);
         assert_eq!(ix.resolve("a/dup.md").unwrap(), "a/dup.md");
     }
 
     #[test]
     fn resolve_not_found() {
         let (_f, ix) = sample();
-        assert!(matches!(ix.resolve("no such"), Err(VaultError::NotFound(_))));
+        assert!(matches!(
+            ix.resolve("no such"),
+            Err(VaultError::NotFound(_))
+        ));
         assert!(matches!(ix.resolve("   "), Err(VaultError::NotFound(_))));
     }
 
@@ -396,13 +403,19 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].path, "robotics/bumi.md");
         assert_eq!(hits[0].title, "Bumi MCP");
-        assert!(hits[0].snippet.contains("[actuator]"), "{}", hits[0].snippet);
+        assert!(
+            hits[0].snippet.contains("[actuator]"),
+            "{}",
+            hits[0].snippet
+        );
     }
 
     #[test]
     fn search_text_supports_boolean_syntax() {
         let (_f, ix) = sample();
-        let hits = ix.search("mesh NOT daily", SearchType::Text, 10, 0).unwrap();
+        let hits = ix
+            .search("mesh NOT daily", SearchType::Text, 10, 0)
+            .unwrap();
         let paths: Vec<_> = hits.iter().map(|h| h.path.as_str()).collect();
         assert_eq!(paths, vec!["robotics/Robofang_Mesh.md"]);
     }
@@ -410,12 +423,26 @@ mod tests {
     #[test]
     fn search_special_characters_do_not_error() {
         let (_f, ix) = sample();
-        for q in ["c++", "\"unbalanced", "AND", "a:b", "(", "*", "", "   ", "NEAR("] {
+        for q in [
+            "c++",
+            "\"unbalanced",
+            "AND",
+            "a:b",
+            "(",
+            "*",
+            "",
+            "   ",
+            "NEAR(",
+        ] {
             let r = ix.search(q, SearchType::Text, 10, 0);
             assert!(r.is_ok(), "{q:?} gave {r:?}");
         }
         let hits = ix.search("c++", SearchType::Text, 10, 0).unwrap();
-        assert_eq!(hits.len(), 1, "c++ should still find the note that says C++");
+        assert_eq!(
+            hits.len(),
+            1,
+            "c++ should still find the note that says C++"
+        );
     }
 
     #[test]
@@ -438,7 +465,9 @@ mod tests {
     #[test]
     fn search_by_permalink_substring() {
         let (_f, ix) = sample();
-        let hits = ix.search("robofang-", SearchType::Permalink, 10, 0).unwrap();
+        let hits = ix
+            .search("robofang-", SearchType::Permalink, 10, 0)
+            .unwrap();
         assert_eq!(hits.len(), 1);
     }
 

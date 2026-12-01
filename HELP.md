@@ -70,3 +70,28 @@ wikicraft-mcp mcp
 # Inspect Tool Specifications
 wikicraft-mcp tools [--markdown]
 ```
+
+## Vault spaces (read-only, CLI)
+
+A vault is a folder of markdown notes that WikiCraft indexes without ever writing to it.
+
+```powershell
+# Register a folder (new vaults are read-only); the first one becomes the default
+wikicraft-mcp vault add depot C:\path\to\notes
+wikicraft-mcp vault list
+
+# Index new, changed, moved and deleted notes
+wikicraft-mcp vault sync [--vault depot]
+wikicraft-mcp vault status [--vault depot]
+
+# Search: full text (FTS5 boolean syntax), or by title, permalink, tag
+wikicraft-mcp vault search "mesh NOT daily"
+wikicraft-mcp vault search Bumi --type tag --limit 20
+
+# Read one note by path, permalink, title or file name (shows backlinks)
+wikicraft-mcp vault read "robotics/robofang-mesh"
+```
+
+Registry: `%LOCALAPPDATA%\wikicraft\vaults.toml` (override with `WIKICRAFT_VAULTS`).
+Index per vault: `%LOCALAPPDATA%\wikicraft\vaults\<name>.db`, safe to delete.
+Vault MCP tools, writing, the watcher and the app view are not built yet.

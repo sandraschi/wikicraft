@@ -54,6 +54,31 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 ";
 
+/// Bump when the tables change. An index with any other version is discarded on open.
+const SCHEMA_VERSION: i32 = 1;
+
+fn drop_all_tables(conn: &Connection) -> Result<(), VaultError> {
+    let names = {
+        // Virtual tables first: dropping one removes its shadow tables.
+        let mut st = conn.prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+             ORDER BY (sql LIKE 'CREATE VIRTUAL%') DESC",
+        )?;
+        let rows = st
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    for name in names {
+        conn.execute_batch(&format!(
+            "DROP TABLE IF EXISTS \"{}\";",
+            name.replace('"', "\"\"")
+        ))?;
+    }
+    Ok(())
+}
+
 /// An open index for one vault.
 pub struct VaultIndex {
     pub(crate) conn: Connection,
@@ -76,7 +101,14 @@ impl VaultIndex {
         }
         let conn = Connection::open(index_path)?;
         conn.busy_timeout(Duration::from_secs(5))?;
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version != SCHEMA_VERSION {
+            // Written by another version of this crate (or empty). The index holds nothing
+            // that is not in the files, so it is thrown away and rebuilt by the next sync.
+            drop_all_tables(&conn)?;
+        }
         conn.execute_batch(SCHEMA)?;
+        conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         Ok(VaultIndex {
             conn,
             root: root.to_path_buf(),

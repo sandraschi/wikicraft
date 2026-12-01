@@ -4,7 +4,7 @@
 use crate::error::VaultError;
 use crate::index::{self, FileStamp, VaultIndex};
 use crate::note::{decode, parse_note};
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -146,11 +146,14 @@ impl VaultIndex {
         let files = scan(&self.root, &mut report.warnings);
         report.scanned = files.len();
 
+        // Take the write lock before looking at the index, so that two processes syncing the
+        // same vault run one after the other and the second sees what the first wrote.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut existing: HashMap<String, (i64, i64, i64, String)> = HashMap::new();
         {
-            let mut st = self
-                .conn
-                .prepare("SELECT path, id, mtime_ns, size, content_hash FROM notes")?;
+            let mut st = tx.prepare("SELECT path, id, mtime_ns, size, content_hash FROM notes")?;
             let rows = st.query_map([], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -163,7 +166,6 @@ impl VaultIndex {
             }
         }
 
-        let tx = self.conn.transaction()?;
         let mut seen: HashSet<&str> = HashSet::new();
         let mut fresh: Vec<(&Found, Loaded)> = Vec::new();
 
@@ -220,14 +222,7 @@ impl VaultIndex {
                 report.moved += 1;
             } else {
                 let warning = combined_warning(loaded.lossy, note.warning.clone());
-                index::write_note(
-                    &tx,
-                    None,
-                    &f.rel,
-                    &loaded.stamp,
-                    &note,
-                    warning.as_deref(),
-                )?;
+                index::write_note(&tx, None, &f.rel, &loaded.stamp, &note, warning.as_deref())?;
                 report.indexed += 1;
                 report.warnings += usize::from(warning.is_some());
             }
@@ -260,8 +255,10 @@ impl VaultIndex {
             return Err(VaultError::RootMissing(self.root.clone()));
         }
         let abs = self.root.join(rel_path);
-        let row: Option<(i64, i64, i64, String)> = self
+        let tx = self
             .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let row: Option<(i64, i64, i64, String)> = tx
             .query_row(
                 "SELECT id, mtime_ns, size, content_hash FROM notes WHERE path = ?1",
                 [rel_path],
@@ -279,7 +276,6 @@ impl VaultIndex {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return match row {
                     Some((id, ..)) => {
-                        let tx = self.conn.transaction()?;
                         index::delete_note(&tx, id)?;
                         crate::query::resolve_links(&tx)?;
                         tx.commit()?;
@@ -298,7 +294,6 @@ impl VaultIndex {
             }
         }
         let loaded = load(&abs, m, s)?;
-        let tx = self.conn.transaction()?;
         let changed = match &row {
             Some((id, _, _, hash)) if *hash == loaded.stamp.hash => {
                 index::touch_note(&tx, *id, &loaded.stamp)?;
@@ -438,7 +433,13 @@ pub(crate) mod tests {
         ix.reconcile().unwrap();
         let rep = ix.reconcile().unwrap();
         assert_eq!(
-            (rep.scanned, rep.indexed, rep.moved, rep.removed, rep.unchanged),
+            (
+                rep.scanned,
+                rep.indexed,
+                rep.moved,
+                rep.removed,
+                rep.unchanged
+            ),
             (2, 0, 0, 0, 2)
         );
     }
@@ -479,7 +480,10 @@ pub(crate) mod tests {
 
     #[test]
     fn reconcile_detects_move_without_reindex() {
-        let f = fx(&[("a.md", "---\ntitle: A\n---\nbody [[x]]"), ("other.md", "o")]);
+        let f = fx(&[
+            ("a.md", "---\ntitle: A\n---\nbody [[x]]"),
+            ("other.md", "o"),
+        ]);
         let mut ix = open(&f);
         ix.reconcile().unwrap();
         let id = field(&ix, "a.md", "id");
@@ -514,7 +518,11 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(&f.root).unwrap();
         let err = ix.reconcile().unwrap_err();
         assert!(matches!(err, VaultError::RootMissing(_)), "{err:?}");
-        assert_eq!(paths(&ix).len(), 2, "a vanished root must not empty the index");
+        assert_eq!(
+            paths(&ix).len(),
+            2,
+            "a vanished root must not empty the index"
+        );
     }
 
     #[test]
@@ -543,7 +551,11 @@ pub(crate) mod tests {
         ix.reconcile().unwrap();
         ix.refresh_note("a.md").unwrap();
         drop(ix);
-        assert_eq!(snapshot(&f.root), before, "the vault folder must be untouched");
+        assert_eq!(
+            snapshot(&f.root),
+            before,
+            "the vault folder must be untouched"
+        );
     }
 
     #[test]
@@ -587,6 +599,51 @@ pub(crate) mod tests {
             Err(VaultError::RootMissing(_))
         ));
         assert_eq!(paths(&ix), vec!["a.md"]);
+    }
+
+    #[test]
+    fn two_processes_can_reconcile_the_same_vault_at_once() {
+        let f = fx(&[]);
+        for i in 0..150 {
+            put(&f.root, &format!("n{i}.md"), format!("note {i}").as_bytes());
+        }
+        drop(open(&f));
+        let handles: Vec<_> = (0..2)
+            .map(|_| {
+                let (db, root) = (f.db.clone(), f.root.clone());
+                std::thread::spawn(move || {
+                    let mut ix = VaultIndex::open(&db, &root).unwrap();
+                    ix.reconcile().map(|r| r.indexed + r.unchanged)
+                })
+            })
+            .collect();
+        for h in handles {
+            let seen = h.join().unwrap();
+            assert_eq!(
+                seen.unwrap(),
+                150,
+                "each pass must finish and see every note"
+            );
+        }
+        assert_eq!(paths(&open(&f)).len(), 150);
+    }
+
+    #[test]
+    fn open_rebuilds_an_index_written_by_another_schema_version() {
+        let f = fx(&[("a.md", "x")]);
+        let mut ix = open(&f);
+        ix.reconcile().unwrap();
+        ix.conn
+            .execute_batch("PRAGMA user_version = 999; ALTER TABLE notes RENAME TO old_notes;")
+            .unwrap();
+        drop(ix);
+        let mut ix = open(&f);
+        assert!(paths(&ix).is_empty(), "a foreign index is thrown away");
+        assert_eq!(
+            ix.reconcile().unwrap().indexed,
+            1,
+            "and rebuilt from the files"
+        );
     }
 
     #[test]

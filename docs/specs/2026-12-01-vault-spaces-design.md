@@ -1,6 +1,12 @@
 # Vault spaces: memops functionality in WikiCraft
 
-Status: DRAFT, awaiting Sandra's approval. Nothing here is built.
+Status: approved by Sandra 2026-12-01. Tier V1 is built (see `docs/plans/2026-12-01-vault-spaces-v1.md`); V2 to V4 are not.
+
+Correction, 2026-12-01: the first draft took `C:\Users\sandr\Documents\claude-depot` for the
+live vault. It is a stale copy, last written 2026-04-20. The live memops vault is project `main`
+in `C:\Users\sandr\.advanced-memory\config.json`: `C:\Users\sandr\.advanced-memory\vault`
+(a git clone of `sandraschi/claude-depot`). Section 3 below is corrected. memops also has the
+projects `chrono-glenn` and `highlypersonal`; each would be its own vault.
 Date: 2026-12-01. Author: Claude (design), from a conversation with Sandra.
 
 ## 1. Intent
@@ -80,12 +86,15 @@ WikiCraft, `main` at 5a979d8, v0.3.1
 - A branch `feat/tier4-menu-bar` is one commit ahead of `main` and is the
   checked-out branch in `D:\Dev\repos\wikicraft`.
 
-The vault, `C:\Users\sandr\Documents\claude-depot`
+The vault, `C:\Users\sandr\.advanced-memory\vault` (memops project `main`)
 
-- 2,785 `.md` files, 14.6 MB, plus 185 other files. Dot-folders present
-  (`.advanced-memory`, `.obsidian-mcp-backups`).
-- In a random sample of 400 files: 338 start with YAML frontmatter, 39 contain
-  `[[` links, 21 contain observation lines.
+- 3,444 `.md` files, 16.1 MB, plus 186 other files, not counting `.git`. Dot-folders at the
+  top: `.advanced-memory`, `.git`, `.obsidian-mcp-backups`, `.trash`. No notes inside them.
+- The folder is a git repository. WikiCraft does not touch `.git`.
+- Measured on the stale `Documents\claude-depot` copy (2,785 notes), random sample of 400:
+  338 start with YAML frontmatter, 39 contain `[[` links, 21 contain observation lines.
+- V1 run on a copy of the live vault: 3,444 notes, 4,050 distinct tags, 1,219 wiki-links of
+  which 733 name a note that does not exist; first index 2.5 s, re-sync 0.12 s (debug build).
 - Typical frontmatter keys: `title`, `type`, `permalink`, `tags` (YAML list).
 
 memops tool contracts (live schema from the running server)
@@ -347,14 +356,14 @@ work lands on a single trunk.
   fresh full rebuild of the index equals the live index.
 - Crash test: kill a writer mid-run; no truncated note, no orphan index row
   after reconcile.
-- Against real data: first on a copy of `claude-depot` (never the original
+- Against real data: first on a copy of the live vault (never the original
   until Sandra flips `read_only`): full index time, note count equals the file
   count, a set of known searches returns the expected notes, and results are
   compared with memops for the same queries.
 
 ## 8. Rollout (Sandra decides each step)
 
-1. Register `claude-depot` read-only. Agents may use the search and read tools
+1. Register the live vault (`.advanced-memory\vault`) read-only. Agents may use the search and read tools
    beside memops.
 2. Flip `read_only` off. New notes go through WikiCraft; memops still runs and
    picks them up from disk.

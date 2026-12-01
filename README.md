@@ -159,3 +159,32 @@ When launched with `wikicraft-mcp mcp`, the server exposes 16 tools over JSON-RP
 | `wiki_gh_push` | `repo`, `message` (opt) | Exports pages and ADRs, auto-generates `_Sidebar.md`, and pushes via git to GitHub Wiki. |
 | `wiki_gh_status` | `repo` | Inspects local clone state, remote wiki URL, and last commit for a GitHub Wiki. |
 | `wiki_inbox_drain` | none | Acknowledges and clears pending signals in the wiki event bus inbox. |
+
+## Vault spaces (V1, read-only, CLI only)
+
+A vault is a folder of markdown notes that stays the source of truth. WikiCraft keeps a
+disposable index beside it and answers queries from that index. Indexing and reading never
+write to the vault folder. This is the first tier of moving the memops (advanced-memory-mcp)
+note store into WikiCraft; design in `docs/specs/2026-12-01-vault-spaces-design.md`.
+
+What works today (v0.3.1 + unreleased):
+
+```powershell
+wikicraft-mcp vault add depot C:\path\to\notes      # register; new vaults are read-only
+wikicraft-mcp vault list
+wikicraft-mcp vault sync                            # index new, changed, moved, deleted notes
+wikicraft-mcp vault status
+wikicraft-mcp vault search "FastMCP AND portmanteau"
+wikicraft-mcp vault search Bumi --type tag          # also: title, permalink
+wikicraft-mcp vault read "Some Note Title"          # by path, permalink, title or file name
+```
+
+- Frontmatter (`title`, `type`, `permalink`, `tags`), `[[wiki-links]]` and backlinks are indexed.
+- A renamed or moved note is recognised by its content and not re-indexed.
+- The registry is `%LOCALAPPDATA%\wikicraft\vaults.toml`; each index is
+  `%LOCALAPPDATA%\wikicraft\vaults\<name>.db`. Delete an index and the next sync rebuilds it.
+- If the vault folder is missing (unplugged drive, renamed folder) sync fails and keeps the index.
+
+Not built yet: MCP tools for vaults (`wiki_vault_*` and the `adn_*` aliases), writing notes,
+the file watcher, the vault view in the desktop app, semantic search. The 17 `wiki_*` tools and
+the wiki itself are unchanged.

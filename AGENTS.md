@@ -5,6 +5,7 @@
 
 ## Workspace Layout
 - `crates/wikicraft-store`: SQLite WAL schema (`pages`, `adrs`, `links`, and FTS5 index `pages_fts`).
+- `crates/wikicraft-vault`: Vault spaces (memops functionality). Registry (`vaults.toml`), note parsing (frontmatter, tags, wiki-links), per-vault disposable index outside the vault folder, reconcile, identifier resolution, search. Hard rule: indexing and reading never write to a vault folder; tests `no_touch` and `vault_cli_roundtrip` guard it. Design in `docs/specs/2026-12-01-vault-spaces-design.md`. V1 is read-only and CLI only (`wikicraft-mcp vault ...`); it adds no MCP tools.
 - `crates/wikicraft-core`: Core command dispatch, markdown scanner, wiki-link graph, GitHub Wiki git synchronizer, static HTML site generator, ADR state transitions, and 17 MCP tools.
 - `crates/wikicraft-mcp`: Single-binary CLI (`wikicraft-mcp`), stdio JSON-RPC MCP server, concurrent HTTP gateway on port 11261, and live filesystem watcher.
 - `crates/wikicraft-app`: Native `egui 0.37` desktop workstation (`wikicraft`) with high-contrast theming (`craft-biz-ui`), documentation tree filter, structured markdown viewer, page editor, ADR matrix, topology graph, GitHub Wiki sync drawer, and static site export drawer.

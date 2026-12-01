@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Vault spaces V1 (read-only, CLI): new crate `wikicraft-vault`. `wikicraft-mcp vault add | list | sync | status | search | read` indexes a folder of markdown notes (frontmatter, tags, wiki-links, full text) into a disposable index outside the folder and never writes to the folder. Moves are detected by content; a missing vault folder fails the sync and keeps the index. No vault MCP tools, writing, watcher or app view yet.
+- `extract_wiki_links` moved to `wikicraft-vault`; `wikicraft-core` re-exports it unchanged.
+
 - Tier 4 menu bar: File, Edit, View, Insert, Modify, Commands, Window, Help, in English and German. New Page (Ctrl+N), Save Page (Ctrl+S), Import Folder (Ctrl+O), Export Static Site (Ctrl+E), Refresh (F5), Edit Page (F2), wiki-link insert (Ctrl+K), search (Ctrl+Shift+F).
 - Insert places snippets at the editor cursor. Create ADR Record adds the next numbered proposed ADR.
 - `wikicraft --smoke` checks the real menus: Help suite, no shortcut used twice, no tofu.
