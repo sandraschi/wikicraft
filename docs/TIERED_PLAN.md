@@ -54,3 +54,28 @@ Design: [`specs/2026-12-01-vault-spaces-design.md`](specs/2026-12-01-vault-space
 - [ ] V2 MCP tools `wiki_vault_notes` / `wiki_vault_search` / `wiki_vault_nav`, `--adn-aliases`, write path (atomic rename, hash check), file watcher with lock election, multi-process concurrency test.
 - [ ] V3 vault view in the desktop app (space switcher, folder tree, tag filter, backlinks, sync status, Sync now).
 - [ ] V4 semantic search behind the `semantic` cargo feature.
+
+### Tier 6 - Skins (`craft-biz-ui` skin module, wired into `wikicraft-app`)
+
+Design: [`specs/2026-12-02-document-spaces-design.md`](specs/2026-12-02-document-spaces-design.md) section 9. Plan: [`plans/2026-12-02-document-spaces-and-skins-plan.md`](plans/2026-12-02-document-spaces-and-skins-plan.md).
+
+- [ ] S0 extract the DevCraft engine into `craft-biz-ui` (default skin = current theme, contrast test for every skin).
+- [ ] S1 `View > Skin`, top-row cycler and Sun/Moon, `skin.json`, `--smoke` cycles all skins.
+- [ ] S2 backdrops kept off reading surfaces, markdown colours from skin tokens, Archive Paper skins, golden screenshots.
+- [ ] S3 opt-in for the other back-office crafts (optional).
+- [ ] S4 skin as CSS variables for a published site (with PUB, later).
+
+### Tier 7 - Document spaces (`wikicraft-docs`)
+
+Same design (sections 1 to 8) and plan.
+
+- [ ] D0 spikes: OCR engine (`ocrs` vs `tesseract-rs`), PDF (`hayro`, `lopdf`), toasts, `age` multi-recipient.
+- [ ] D1 encrypted store core, keys, lock, recovery sheet, no-plaintext-on-disk test.
+- [ ] D2 intake, Inbox, text layer and OCR, FTS, `wikicraft-mcp docs ...` CLI.
+- [ ] D3 types, retention rules, dates, reminders, filing suggestions.
+- [ ] D4 desktop UI: Documents view, viewer, Due board, audit log, `[[doc:...]]` links.
+- [ ] D5 agent access levels with confirm fence and audit.
+- [ ] D6 business flavour, staff recipients, SMBCraft library API, Steuerberater export.
+- [ ] D7 hardening, backup verify, docs, release.
+
+Published spaces (draft design `specs/2026-12-02-published-spaces-design.md`, tiers PUB0 to PUB5) are not scheduled yet; they must refuse document spaces.

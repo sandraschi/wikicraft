@@ -59,3 +59,34 @@ call shapes for agents, a write path that cannot half-write a note, and visible 
   V4 semantic search; the cutover from memops.
 - Out of scope: memops distillers, skill tooling, import/export formats, LLM enrichment,
   multi-machine sync.
+
+## Document spaces (scanned and digital papers)
+
+Status 2 December 2026: designed, not built. Design:
+`docs/specs/2026-12-02-document-spaces-design.md`. Plan (Tier 7, phases D0 to D7):
+`docs/plans/2026-12-02-document-spaces-and-skins-plan.md`.
+
+A third kind of space, next to wiki and vault spaces, for papers people lose: Meldezettel, ID
+copies, insurance policies, contracts, invoices, warranties; for a small business also the books
+and receipts it must keep (with SMBCraft).
+
+- Encrypted at rest with `age` (originals, OCR text, thumbnails and the database); originals are
+  never changed; a printed recovery sheet is required at creation.
+- Never publishable; separate registry, storage and index from wiki and vault spaces.
+- Local OCR (German and English) and PDF text layers; full-text search.
+- Dates are the core: expiry, renewal, notice periods (Kündigungsfristen), retention (BAO, as a
+  rules file to verify with the Steuerberater); Due board, optional toasts and `.ics` export.
+  Nothing is ever deleted automatically.
+- Agent access off by default; per-space levels (dates, metadata, content); content held for
+  confirmation in the app; every access audited.
+- paperless-ngx (GPL-3.0) is a feature reference only; no code is taken from it.
+
+## Skins
+
+Status 2 December 2026: designed, not built (Tier 6, phases S0 to S4, same plan).
+The DevCraft skin engine (9 palettes, card frames, backdrops, Sun/Moon) moves into the shared
+`craft-biz-ui` crate as a `skin` module, so WikiCraft and the other back-office crafts can opt in.
+The default skin equals the current theme; every skin passes 7:1 body-text contrast in both modes;
+backdrops never sit behind reading or document surfaces; scans are always shown on a neutral
+frame; Reduce motion stops animated backdrops; Ctrl+wheel zoom works everywhere. WikiCraft adds an
+Archive Paper skin pair for reading.
