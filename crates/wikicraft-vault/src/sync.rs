@@ -4,7 +4,7 @@
 use crate::error::VaultError;
 use crate::index::{self, FileStamp, VaultIndex};
 use crate::note::{decode, parse_note};
-use rusqlite::{OptionalExtension, TransactionBehavior};
+use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -32,24 +32,24 @@ struct Found {
     size: i64,
 }
 
-struct Loaded {
-    stamp: FileStamp,
-    text: String,
-    lossy: bool,
+pub(crate) struct Loaded {
+    pub(crate) stamp: FileStamp,
+    pub(crate) text: String,
+    pub(crate) lossy: bool,
 }
 
 fn skipped_dir(name: &str) -> bool {
     name.starts_with('.') || name == "target" || name == "node_modules"
 }
 
-fn is_note(path: &Path) -> bool {
+pub(crate) fn is_note(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
         .unwrap_or(false)
 }
 
-fn mtime_ns(meta: &std::fs::Metadata) -> i64 {
+pub(crate) fn mtime_ns(meta: &std::fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -57,7 +57,7 @@ fn mtime_ns(meta: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-fn file_size(meta: &std::fs::Metadata) -> i64 {
+pub(crate) fn file_size(meta: &std::fs::Metadata) -> i64 {
     i64::try_from(meta.len()).unwrap_or(i64::MAX)
 }
 
@@ -99,7 +99,7 @@ fn scan(root: &Path, problems: &mut usize) -> Vec<Found> {
     out
 }
 
-fn load(abs: &Path, mtime_ns: i64, size: i64) -> std::io::Result<Loaded> {
+pub(crate) fn load(abs: &Path, mtime_ns: i64, size: i64) -> std::io::Result<Loaded> {
     let bytes = std::fs::read(abs)?;
     let hash = blake3::hash(&bytes).to_hex().to_string();
     let (text, lossy) = decode(&bytes);
@@ -124,7 +124,7 @@ fn combined_warning(lossy: bool, parse_warning: Option<String>) -> Option<String
 }
 
 /// A path inside the vault: relative, forward slashes, no `..`, no drive or root.
-fn safe_rel(rel: &str) -> bool {
+pub(crate) fn safe_rel(rel: &str) -> bool {
     !rel.is_empty()
         && !rel.contains('\\')
         && !rel.contains(':')
@@ -254,10 +254,26 @@ impl VaultIndex {
         if !self.root.is_dir() {
             return Err(VaultError::RootMissing(self.root.clone()));
         }
-        let abs = self.root.join(rel_path);
+        let root = self.root.clone();
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = refresh_locked(&tx, &root, rel_path, false)?;
+        tx.commit()?;
+        Ok(changed)
+    }
+}
+
+/// The body of `refresh_note`, for callers that already hold the index write lock. With
+/// `force` the file is re-read even when its mtime and size look unchanged.
+pub(crate) fn refresh_locked(
+    tx: &Transaction<'_>,
+    root: &Path,
+    rel_path: &str,
+    force: bool,
+) -> Result<bool, VaultError> {
+    {
+        let abs = root.join(rel_path);
         let row: Option<(i64, i64, i64, String)> = tx
             .query_row(
                 "SELECT id, mtime_ns, size, content_hash FROM notes WHERE path = ?1",
@@ -276,9 +292,8 @@ impl VaultIndex {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return match row {
                     Some((id, ..)) => {
-                        index::delete_note(&tx, id)?;
-                        crate::query::resolve_links(&tx)?;
-                        tx.commit()?;
+                        index::delete_note(tx, id)?;
+                        crate::query::resolve_links(tx)?;
                         Ok(true)
                     }
                     None => Ok(false),
@@ -289,32 +304,31 @@ impl VaultIndex {
 
         let (m, s) = (mtime_ns(&meta), file_size(&meta));
         if let Some((_, rm, rs, _)) = &row {
-            if *rm == m && *rs == s {
+            if !force && *rm == m && *rs == s {
                 return Ok(false);
             }
         }
         let loaded = load(&abs, m, s)?;
         let changed = match &row {
             Some((id, _, _, hash)) if *hash == loaded.stamp.hash => {
-                index::touch_note(&tx, *id, &loaded.stamp)?;
+                index::touch_note(tx, *id, &loaded.stamp)?;
                 false
             }
             _ => {
                 let note = parse_note(rel_path, &loaded.text);
                 let warning = combined_warning(loaded.lossy, note.warning.clone());
                 index::write_note(
-                    &tx,
+                    tx,
                     row.as_ref().map(|r| r.0),
                     rel_path,
                     &loaded.stamp,
                     &note,
                     warning.as_deref(),
                 )?;
-                crate::query::resolve_links(&tx)?;
+                crate::query::resolve_links(tx)?;
                 true
             }
         };
-        tx.commit()?;
         Ok(changed)
     }
 }

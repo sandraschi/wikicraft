@@ -60,6 +60,15 @@ fn split_frontmatter(text: &str) -> Frontmatter<'_> {
     Frontmatter::Unterminated
 }
 
+/// `(frontmatter block exactly as written, rest)`. The first part is empty when the text does
+/// not start with a closed `---` block. Used by edits, which must not touch that block.
+pub(crate) fn split_raw(text: &str) -> (&str, &str) {
+    match split_frontmatter(text) {
+        Frontmatter::Found { body, .. } => (&text[..text.len() - body.len()], body),
+        _ => ("", text),
+    }
+}
+
 fn scalar_to_string(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
