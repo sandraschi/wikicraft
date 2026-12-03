@@ -227,3 +227,21 @@ shared module is its own later decision, not part of this work.
 3. Whether the skin module in `craft-biz-ui` should later replace DevCraft's own copy.
 4. Whether WikiCraft's document spaces or SMBCraft own the business filing UI (proposed: WikiCraft
    owns storage and the UI; SMBCraft reads due dates and retention through the core library).
+
+## 11. Updates after D0 (2026-12-03)
+
+Results: `2026-12-03-document-spaces-d0-results.md`. These override the matching lines above.
+
+- Keys: `age` post-quantum keys (`age::pq`), not X25519 (section 5). Identity text is 77
+  characters, so the recovery sheet stays short.
+- Storage approach A (section 4) is confirmed: unlock of 5,000 documents takes 29 ms, plus about
+  2 s of passphrase stretching.
+- OCR (section 3): Tesseract via `tesseract-rs`, `deu+eng`. `ocrs` cannot read umlauts or sharp s
+  with its published models and is dropped.
+- PDF (section 3): `hayro` renders scans and `lopdf` reads text layers; `pdfium-render` is not
+  needed. Scans are rendered at their image resolution before OCR.
+- Search: the FTS5 index uses `remove_diacritics 2`, so text where OCR lost an umlaut is still
+  found.
+- Skins (section 9.1): the engine was already in `craft-biz-ui` (`skins.rs`). WikiCraft keeps the
+  suite theme as default and opts in; `SkinPalette::tokens()` and the Archive Paper pair were
+  added there on 2026-12-03.

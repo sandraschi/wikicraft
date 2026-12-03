@@ -61,7 +61,7 @@ Design: [`specs/2026-12-02-document-spaces-design.md`](specs/2026-12-02-document
 
 - [x] S0 extract the DevCraft engine into `craft-biz-ui` (default skin = current theme, contrast test for every skin). Done in `craft-biz` before this plan (68dac49, `craft_biz_ui::skins`, already used by DevCraft and about ten other apps, with contrast and backdrop-clipping tests). Added 2026-12-03: `SkinPalette::tokens()` so suite-token apps take the skin's colours, with a contrast test. WikiCraft keeps the suite theme as its default (skins are opt-in), so the shared default skin did not have to change.
 - [x] S1 `View > Skin` (Suite Theme, the 9 skins, Next Skin, Day / Night, Animate Backdrop, Skin Settings Drawer; English and German), top-row skin button and Sun/Moon (through `apply_action`), the bookend Light/Dark switch mapped to Daylight Studio, `skin.json` plus `appearance.json` (on/off, next to `ui.json`), `--smoke` checks every skin. Done 2026-12-03.
-- [ ] S2 backdrops kept off reading surfaces, markdown colours from skin tokens, Archive Paper skins, golden screenshots. Partly done 2026-12-03: the body sits on one solid skin card with the backdrop only in a 14 pt gutter; markdown and all body colours come from the skin tokens; animated backdrops start frozen in WikiCraft. Open: Archive Paper skins (a change to the shared `SkinId` list, coordinate with the other apps), golden screenshots (needs a GPU or the Linux CI renderer).
+- [ ] S2 backdrops kept off reading surfaces, markdown colours from skin tokens, Archive Paper skins, golden screenshots. Partly done 2026-12-03: the body sits on one solid skin card with the backdrop only in a 14 pt gutter; markdown and all body colours come from the skin tokens; animated backdrops start frozen in WikiCraft. Open: Archive Paper skins (a change to the shared `SkinId` list, coordinate with the other apps), golden screenshots (needs a GPU or the Linux CI renderer). Archive Paper and Archive Paper Night added to the shared list on 2026-12-03 (appended, so existing indices stay; devcraft, lenscraft and splatcraft checked), with a light-aware Sun/Moon toggle. Still open: golden screenshots.
 - [ ] S3 opt-in for the other back-office crafts (optional).
 - [ ] S4 skin as CSS variables for a published site (with PUB, later).
 
@@ -69,7 +69,7 @@ Design: [`specs/2026-12-02-document-spaces-design.md`](specs/2026-12-02-document
 
 Same design (sections 1 to 8) and plan.
 
-- [ ] D0 spikes: OCR engine (`ocrs` vs `tesseract-rs`), PDF (`hayro`, `lopdf`), toasts, `age` multi-recipient.
+- [x] D0 spikes: OCR engine (`ocrs` vs `tesseract-rs`), PDF (`hayro`, `lopdf`), toasts, `age` multi-recipient. Done 2026-12-03 on MOCK scans, results in `specs/2026-12-03-document-spaces-d0-results.md`: Tesseract (`deu+eng`) chosen, `ocrs` dropped (no umlauts); `age` post-quantum keys; in-memory SQLite approach confirmed; `hayro` and `lopdf` enough. Still to do: the OCR run on about ten of Sandra's real scans.
 - [ ] D1 encrypted store core, keys, lock, recovery sheet, no-plaintext-on-disk test.
 - [ ] D2 intake, Inbox, text layer and OCR, FTS, `wikicraft-mcp docs ...` CLI.
 - [ ] D3 types, retention rules, dates, reminders, filing suggestions.

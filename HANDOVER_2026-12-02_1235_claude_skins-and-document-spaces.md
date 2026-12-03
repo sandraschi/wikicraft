@@ -78,3 +78,17 @@ crates.io before writing anything an existing crate does, git and gh done by the
 - Checks: fmt, clippy `-D warnings`, `cargo test --workspace` green in both repos; `wikicraft
   --smoke` reports 9 skins. Not done: a visual look at the running window, golden screenshots.
 - Still open: S2 rest (Archive Paper skins, goldens), then Tier 7 from D0.
+
+## Update 2026-12-03 15:00: Archive Paper skins and D0 (Claude)
+
+- `craft-biz` 3fac7f8: Archive Paper (light) and Archive Paper Night appended to `SkinId::ALL`;
+  `SkinId::is_light` and `light_partner`, so Sun/Moon works from any light skin. devcraft,
+  lenscraft and splatcraft compile against it; the apps with their own `skins.rs` copies
+  (agtravelcraft, auditcraft, celcraft, magpiecraft, sanctuarycraft, sleepcraft, springboardcraft,
+  djcraft) are not affected. WikiCraft 644b5e4 shows them in View > Skin.
+- D0 done on MOCK scans: see `docs/specs/2026-12-03-document-spaces-d0-results.md`. Tesseract
+  (`tesseract-rs`, `deu+eng`) chosen; `ocrs` dropped; `age::pq` keys; approach A confirmed.
+  Spike code lives outside the repos in `D:\Dev\repos\temp\docspike\` (rerun `spike\` binaries
+  and `tess\`; `gen_mock.py` makes the MOCK scans).
+- Next: the real-scan OCR check (needs Sandra's scans), then D1 (crate `wikicraft-docs`,
+  encrypted store, keys, lock, recovery sheet, no-plaintext test). S2 goldens still open.
