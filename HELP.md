@@ -94,4 +94,8 @@ wikicraft-mcp vault read "robotics/robofang-mesh"
 
 Registry: `%LOCALAPPDATA%\wikicraft\vaults.toml` (override with `WIKICRAFT_VAULTS`).
 Index per vault: `%LOCALAPPDATA%\wikicraft\vaults\<name>.db`, safe to delete.
-Vault MCP tools, writing, the watcher and the app view are not built yet.
+Over MCP: `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav` (memops argument shape).
+Run `wikicraft-mcp --adn-aliases mcp` to also offer them as `adn_notes`, `adn_search`, `adn_nav`.
+Writes need `read_only = false` for that vault in `vaults.toml`; deleted notes go to the
+vault's `.trash` folder. `mcp` and `serve` watch the vaults (`WIKICRAFT_NO_WATCH=1` to skip).
+The app view and semantic search are not built yet.

@@ -41,6 +41,9 @@
     { "name": "wiki_gh_push", "description": "Export all wiki pages and ADRs to a GitHub Wiki repository, generate _Sidebar.md navigation, and push via git" },
     { "name": "wiki_gh_status", "description": "Check local clone state and remote commit information for a GitHub Wiki repository" },
     { "name": "wiki_site_export", "description": "Export the wiki documentation and ADRs to a standalone static HTML website ready for GitHub Pages or offline browsing" },
-    { "name": "wiki_inbox_drain", "description": "Acknowledge and clear pending inbound signals in the wikicraft inbox" }
+    { "name": "wiki_inbox_drain", "description": "Acknowledge and clear pending inbound signals in the wikicraft inbox" },
+    { "name": "wiki_vault_notes", "description": "Vault notes (memops adn_notes shape): write, read, edit, delete to the vault trash, move, quick, daily. Writes need a vault with read_only = false." },
+    { "name": "wiki_vault_search", "description": "Vault search (memops adn_search shape): full text with AND/OR/NOT, or by title, permalink, tag; rag falls back to full text; reindex syncs the index." },
+    { "name": "wiki_vault_nav", "description": "Vault navigation (memops adn_nav shape): ls, recent, status, sync, backlinks, build_context." }
   ]
 }

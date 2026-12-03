@@ -53,3 +53,27 @@ Export the entire knowledge store to a standalone static HTML website with respo
 ```powershell
 wikicraft-mcp site-export "./dist/site"
 ```
+
+## Vault tools (3, plus 3 optional aliases)
+
+Since 2026-12-03 the server also has three vault tools, so it lists 20 tools in total. They take
+the memops argument shape: one argument `op` holding `operation` and its fields (flat arguments
+are accepted too). `project` names the vault; without it the default vault is used. Every
+result is `{"success": true, "operation": ..., "summary": ..., "result": {...}}`.
+
+| Tool | Operations |
+|---|---|
+| `wiki_vault_notes` | `write` (title, content, folder = inbox, tags), `read` (identifier), `edit` (identifier, mode = append / prepend / replace_section / find_replace, content, section, find_text), `delete` (to the vault `.trash`), `move` (identifier, destination), `quick` (content, tags), `daily` (content, tags) |
+| `wiki_vault_search` | `query` (text, search_type = text / title / permalink / tag, page, page_size), `rag` (prompt, limit; full-text fallback, result has `"fallback": "fts"`), `reindex` |
+| `wiki_vault_nav` | `ls` (path), `recent` (timeframe: today, yesterday, 12h, 7d, 2w), `status`, `sync`, `backlinks` (identifier), `build_context` (url, depth 1-3, max_related) |
+
+`wikicraft-mcp --adn-aliases mcp` (or `serve`) also lists them as `adn_notes`, `adn_search`,
+`adn_nav`, so agents configured for memops work unchanged. Without the flag those names are
+refused. Not ported: `adn_search` operation `external` and every other `adn_*` tool.
+
+Write operations fail on a vault whose `read_only` is true (the default for a new vault).
+Identifiers resolve by path, `memory://<vault>/<permalink>`, permalink (written, or derived
+from the path as memops does), title, then file name.
+
+`mcp` and `serve` also watch every registered vault for changes made by other programs
+(`WIKICRAFT_NO_WATCH=1` turns that off). One process per vault watches.

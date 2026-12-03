@@ -51,7 +51,7 @@ Tier 1: Core Engine ──> Tier 2: MCP / CLI ──> Tier 3: Desktop UI ──>
 Design: [`specs/2026-12-01-vault-spaces-design.md`](specs/2026-12-01-vault-spaces-design.md).
 
 - [x] V1 read-only index: vault registry (`vaults.toml`), per-vault index outside the vault folder, frontmatter / tags / wiki-links / FTS5, reconcile with move detection, identifier resolution, search (text, title, permalink, tag), backlinks, CLI `wikicraft-mcp vault ...`. Checked against a copy of the live memops vault on 2026-12-01: 3,444 notes indexed, files byte-identical before and after.
-- [ ] V2 MCP tools `wiki_vault_notes` / `wiki_vault_search` / `wiki_vault_nav`, `--adn-aliases`, write path (atomic rename, hash check), file watcher with lock election, multi-process concurrency test.
+- [x] V2 MCP tools `wiki_vault_notes` / `wiki_vault_search` / `wiki_vault_nav`, `--adn-aliases`, write path (atomic rename, hash check), file watcher with lock election, multi-process concurrency test. Done 2026-12-03; `rag` answers from full text until V4.
 - [ ] V3 vault view in the desktop app (space switcher, folder tree, tag filter, backlinks, sync status, Sync now).
 - [ ] V4 semantic search behind the `semantic` cargo feature.
 

@@ -13,6 +13,8 @@ pub enum VaultError {
     Config(String),
     #[error("Not found: {0}")]
     NotFound(String),
+    #[error("Already exists: {0}")]
+    Exists(String),
     #[error("Ambiguous identifier {identifier:?}; candidates: {}", candidates.join(", "))]
     Ambiguous {
         identifier: String,

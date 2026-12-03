@@ -55,8 +55,14 @@ call shapes for agents, a write path that cannot half-write a note, and visible 
 - Built (V1): crate `wikicraft-vault`; vault registry; index of frontmatter, tags, full text and
   wiki-links; reconcile with move detection; identifier resolution; search by text, title,
   permalink and tag; backlinks; `wikicraft-mcp vault add | list | sync | status | search | read`.
-- Not built: V2 MCP tools, `--adn-aliases`, note writing, watcher; V3 vault view in the app;
-  V4 semantic search; the cutover from memops.
+- Built (V2, 2026-12-03): MCP tools `wiki_vault_notes` / `wiki_vault_search` / `wiki_vault_nav`
+  in the memops shape, `--adn-aliases`, the read-only gate, the write path (whole-file writes
+  renamed into place, edits that keep frontmatter and line endings and do not overwrite a
+  concurrent change, delete to `.trash`, move, quick, daily, memops file names and frontmatter),
+  file watcher with one elected process per vault. Plan: `docs/plans/2026-12-03-vault-spaces-v2.md`.
+- The live memops vault (`C:\Users\sandr\.advanced-memory\vault`) is registered as vault `main`,
+  read-only, since 2026-12-03.
+- Not built: V3 vault view in the app; V4 semantic search; the cutover from memops.
 - Out of scope: memops distillers, skill tooling, import/export formats, LLM enrichment,
   multi-machine sync.
 

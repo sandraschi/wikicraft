@@ -322,6 +322,17 @@ impl VaultIndex {
         }
     }
 
+    /// Like `write_note`, but fails with `Exists` instead of replacing a file.
+    pub fn create_note(
+        &mut self,
+        title: &str,
+        content: &str,
+        folder: &str,
+        tags: &[String],
+    ) -> Result<WriteOutcome, VaultError> {
+        self.put_note(title, content, folder, tags, false)
+    }
+
     /// Create a note, or replace the note that already lives at the path this title maps to.
     pub fn write_note(
         &mut self,
@@ -329,6 +340,17 @@ impl VaultIndex {
         content: &str,
         folder: &str,
         tags: &[String],
+    ) -> Result<WriteOutcome, VaultError> {
+        self.put_note(title, content, folder, tags, true)
+    }
+
+    fn put_note(
+        &mut self,
+        title: &str,
+        content: &str,
+        folder: &str,
+        tags: &[String],
+        replace: bool,
     ) -> Result<WriteOutcome, VaultError> {
         self.ensure_root()?;
         let title = one_line(title);
@@ -345,6 +367,9 @@ impl VaultIndex {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let created = !abs.exists();
+        if !created && !replace {
+            return Err(VaultError::Exists(format!("note {rel:?}")));
+        }
         atomic_write(&abs, text.as_bytes())?;
         refresh_locked(&tx, &root, &rel, true)?;
         tx.commit()?;
@@ -575,8 +600,8 @@ impl VaultIndex {
         let date = now.format("%Y-%m-%d").to_string();
         let time = now.format("%H:%M");
         let rel = note_rel_path("journal", &date)?;
+        let entry = format!("\n## {time}\n\n{}\n\n---", content.trim());
         if self.root.join(&rel).is_file() {
-            let entry = format!("\n## {time}\n\n{}\n\n---", content.trim());
             return self.edit_note(&rel, EditMode::Append, &entry, None, None);
         }
         let mut all = tags.to_vec();
@@ -589,7 +614,13 @@ impl VaultIndex {
             "# Daily Note: {date}\n\n## {time}\n\n{}\n\n---",
             content.trim()
         );
-        self.write_note(&date, &body, "journal", &all)
+        // Another process may create today's note between the check above and this write.
+        match self.create_note(&date, &body, "journal", &all) {
+            Err(VaultError::Exists(_)) => {
+                self.edit_note(&rel, EditMode::Append, &entry, None, None)
+            }
+            other => other,
+        }
     }
 }
 
@@ -990,6 +1021,39 @@ mod tests {
         );
         assert!(i < j);
         assert!(t.ends_with("second entry\n\n---\n"));
+    }
+
+    #[test]
+    fn create_note_never_replaces_an_existing_file() {
+        let (f, mut ix) = rw(&[]);
+        ix.create_note("Once", "first", "inbox", &[]).unwrap();
+        let err = ix.create_note("Once", "second", "inbox", &[]).unwrap_err();
+        assert!(matches!(err, VaultError::Exists(_)), "{err:?}");
+        assert!(text(&f, "inbox/Once.md").ends_with("\nfirst\n"));
+    }
+
+    #[test]
+    fn concurrent_first_daily_entries_are_all_kept() {
+        let (f, ix) = rw(&[]);
+        drop(ix);
+        let handles: Vec<_> = (0..6)
+            .map(|k| {
+                let (db, root) = (f.db.clone(), f.root.clone());
+                std::thread::spawn(move || {
+                    let mut ix = VaultIndex::open(&db, &root).unwrap();
+                    ix.daily_note(&format!("entry-{k}."), &[]).unwrap();
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let files = all_files(&f.root);
+        assert_eq!(files.len(), 1);
+        let t = text(&f, &files[0]);
+        for k in 0..6 {
+            assert_eq!(t.matches(&format!("entry-{k}.")).count(), 1, "{t}");
+        }
     }
 
     #[test]

@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Vault spaces V2: MCP tools `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav` (memops `adn_*` argument shape; 20 tools in all). `--adn-aliases` also offers them as `adn_notes`, `adn_search`, `adn_nav`. Writing: write, edit (append, prepend, replace_section, find_replace), delete to `.trash`, move, quick, daily; refused while the vault is read-only. `mcp` and `serve` watch registered vaults (`WIKICRAFT_NO_WATCH=1` to skip).
+- Vault index schema v2 (path-derived permalinks); older indexes are rebuilt on open. Fixes: several processes opening a new index at once no longer wreck it; a sync no longer drops a note written by another process while it waited; busy timeout 30 s.
+- README: removed twelve spliced copies of the Screenshots block from Quick Start; tool table lists all 17 wiki tools.
+
 - Vault spaces V1 (read-only, CLI): new crate `wikicraft-vault`. `wikicraft-mcp vault add | list | sync | status | search | read` indexes a folder of markdown notes (frontmatter, tags, wiki-links, full text) into a disposable index outside the folder and never writes to the folder. Moves are detected by content; a missing vault folder fails the sync and keeps the index. No vault MCP tools, writing, watcher or app view yet.
 - `extract_wiki_links` moved to `wikicraft-vault`; `wikicraft-core` re-exports it unchanged.
 

@@ -113,7 +113,7 @@ When launched with `wikicraft-mcp mcp`, the server exposes 17 tools over JSON-RP
 | `wiki_site_export` | `out_dir` | Exports pages and ADRs to a standalone static HTML website. |
 | `wiki_inbox_drain` | none | Acknowledges and clears pending signals in the wiki event bus inbox. |
 
-## Vault spaces (V1, read-only, CLI only)
+## Vault spaces (V2: MCP tools, writing, watcher)
 
 A vault is a folder of markdown notes that stays the source of truth. WikiCraft keeps a
 disposable index beside it and answers queries from that index. Indexing and reading never
@@ -138,6 +138,20 @@ wikicraft-mcp vault read "Some Note Title"          # by path, permalink, title 
   `%LOCALAPPDATA%\wikicraft\vaults\<name>.db`. Delete an index and the next sync rebuilds it.
 - If the vault folder is missing (unplugged drive, renamed folder) sync fails and keeps the index.
 
-Not built yet: MCP tools for vaults (`wiki_vault_*` and the `adn_*` aliases), writing notes,
-the file watcher, the vault view in the desktop app, semantic search. The 17 `wiki_*` tools and
-the wiki itself are unchanged.
+Since V2 (2026-12-03) agents reach vaults over MCP:
+
+- Three tools, `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav`, with the argument
+  shape of the memops tools. `wikicraft-mcp --adn-aliases mcp` also offers them as `adn_notes`,
+  `adn_search`, `adn_nav`, so agents set up for memops need no changes. Details in `docs/TOOLS.md`.
+- Writing: write, edit (append, prepend, replace section, find and replace), delete (moved to the
+  vault's `.trash`, never erased), move, quick capture, daily note. Each write is on disk and
+  indexed before the call returns; files are written whole and renamed into place, edits keep the
+  frontmatter bytes and line endings, and a note changed by another program meanwhile is not
+  overwritten. New notes get memops-style file names and frontmatter.
+- A vault refuses writes while `read_only = true` in `vaults.toml`, which is how new vaults start.
+- `mcp` and `serve` watch every registered vault, so edits from Cursor, Typora or old memops show
+  up in the index within a second. One process per vault watches.
+
+Not built yet: the vault view in the desktop app, semantic search (`rag` answers from full text
+for now), the cutover from memops. The wiki tools and the wiki itself are unchanged; the server
+now lists 20 tools.
