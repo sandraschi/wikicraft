@@ -209,15 +209,9 @@ fn skin_items(s: &MenuState, de: bool) -> Vec<Item> {
         "view.skin.next",
     ));
     items.push(
-        Item::action(
-            t(
-                "Tag / Nacht (Daylight Studio)",
-                "Day / Night (Daylight Studio)",
-            ),
-            "view.skin.daylight",
-        )
-        .enabled(s.skin_on)
-        .hint(need_skin.clone()),
+        Item::action(t("Tag / Nacht", "Day / Night"), "view.skin.daylight")
+            .enabled(s.skin_on)
+            .hint(need_skin.clone()),
     );
     items.push(
         Item::action(
@@ -533,9 +527,7 @@ mod tests {
                 "{skin:?} missing"
             );
         }
-        assert!(off
-            .iter()
-            .any(|(l, _, e)| l == "Day / Night (Daylight Studio)" && !*e));
+        assert!(off.iter().any(|(l, _, e)| l == "Day / Night" && !*e));
         let on = leaves(&MenuState {
             skin_on: true,
             skin: 8,

@@ -524,9 +524,9 @@ impl WikiCraftApp {
         if let Some(dark) = change.dark {
             self.settings.dark = dark;
             if self.appearance.skin_on {
-                // The bar's Light/Dark switch maps to Daylight Studio and back.
+                // The bar's Light/Dark switch maps to the light partner and back.
                 let want_light = !dark;
-                if want_light != (self.skin.skin == SkinId::DaylightStudio) {
+                if want_light != self.skin.skin.is_light() {
                     self.skin.toggle_daylight();
                 }
                 self.skin.apply_to_ctx(ui.ctx());
