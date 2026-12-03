@@ -62,6 +62,28 @@ pub struct VaultStatus {
     pub last_full_scan: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct NoteSummary {
+    pub path: String,
+    pub title: String,
+    pub mtime_ns: i64,
+}
+
+/// One level of the vault's folder tree.
+#[derive(Debug, Clone, Serialize)]
+pub struct DirListing {
+    pub folders: Vec<String>,
+    pub notes: Vec<NoteSummary>,
+}
+
+fn summary(r: &rusqlite::Row<'_>) -> rusqlite::Result<NoteSummary> {
+    Ok(NoteSummary {
+        path: r.get(0)?,
+        title: r.get(1)?,
+        mtime_ns: r.get(2)?,
+    })
+}
+
 fn count(conn: &Connection, sql: &str) -> Result<usize, VaultError> {
     let n: i64 = conn.query_row(sql, [], |r| r.get(0))?;
     Ok(usize::try_from(n).unwrap_or(0))
@@ -296,6 +318,73 @@ impl VaultIndex {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// The folders and notes directly inside `folder` (`""` or `"/"` is the vault root).
+    pub fn list_dir(&self, folder: &str) -> Result<DirListing, VaultError> {
+        let folder = folder.replace('\\', "/");
+        let folder = folder.trim_matches('/');
+        let prefix = if folder.is_empty() {
+            String::new()
+        } else {
+            format!("{folder}/")
+        };
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT path, title, mtime_ns FROM notes ORDER BY path")?;
+        let rows = st.query_map([], summary)?;
+        let mut folders = std::collections::BTreeSet::new();
+        let mut notes = Vec::new();
+        for row in rows {
+            let note = row?;
+            let Some(rest) = note.path.strip_prefix(&prefix) else {
+                continue;
+            };
+            match rest.split_once('/') {
+                Some((dir, _)) => {
+                    folders.insert(dir.to_string());
+                }
+                None => notes.push(note),
+            }
+        }
+        Ok(DirListing {
+            folders: folders.into_iter().collect(),
+            notes,
+        })
+    }
+
+    /// Notes whose file changed at or after `since_ns` (Unix nanoseconds), newest first.
+    pub fn recent(
+        &self,
+        since_ns: i64,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<NoteSummary>, VaultError> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT path, title, mtime_ns FROM notes WHERE mtime_ns >= ?1
+             ORDER BY mtime_ns DESC, path LIMIT ?2 OFFSET ?3",
+        )?;
+        let rows = st.query_map(
+            params![
+                since_ns,
+                i64::try_from(limit).unwrap_or(i64::MAX),
+                i64::try_from(offset).unwrap_or(i64::MAX)
+            ],
+            summary,
+        )?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Paths of the notes that the note at `path` links to (resolved links only).
+    pub fn outgoing(&self, path: &str) -> Result<Vec<String>, VaultError> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT DISTINCT t.path FROM links l
+             JOIN notes s ON s.id = l.source_id
+             JOIN notes t ON t.id = l.target_id
+             WHERE s.path = ?1 ORDER BY t.path",
+        )?;
+        let rows = st.query_map([path], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// Counts and the time of the last full reconcile.
     pub fn status(&self) -> Result<VaultStatus, VaultError> {
         let c = &self.conn;
@@ -513,6 +602,50 @@ mod tests {
             ix.backlinks("nowhere.md").unwrap(),
             vec!["robotics/Robofang_Mesh.md"]
         );
+    }
+
+    #[test]
+    fn list_dir_shows_child_folders_and_notes_of_one_level() {
+        let (_f, ix) = sample();
+        let top = ix.list_dir("").unwrap();
+        assert_eq!(top.folders, vec!["a", "b", "journal", "robotics"]);
+        assert!(top.notes.is_empty());
+        let r = ix.list_dir("/robotics/").unwrap();
+        assert!(r.folders.is_empty());
+        let names: Vec<_> = r.notes.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(names, vec!["robotics/Robofang_Mesh.md", "robotics/bumi.md"]);
+        assert_eq!(r.notes[1].title, "Bumi MCP");
+        assert!(
+            ix.list_dir("robot").unwrap().notes.is_empty(),
+            "a prefix is not a folder"
+        );
+        assert!(ix.list_dir("no/such").unwrap().folders.is_empty());
+    }
+
+    #[test]
+    fn recent_lists_newest_first_since_a_cutoff() {
+        let (f, mut ix) = sample();
+        let before = ix.recent(0, 100, 0).unwrap();
+        assert_eq!(before.len(), 5);
+        let cutoff = before.iter().map(|n| n.mtime_ns).max().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        put(&f.root, "fresh.md", b"new\n");
+        ix.reconcile().unwrap();
+        let after = ix.recent(cutoff + 1, 100, 0).unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].path, "fresh.md");
+        assert_eq!(ix.recent(0, 2, 0).unwrap()[0].path, "fresh.md");
+        assert_eq!(ix.recent(0, 2, 5).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn outgoing_lists_resolved_link_targets() {
+        let (_f, ix) = sample();
+        assert_eq!(
+            ix.outgoing("robotics/Robofang_Mesh.md").unwrap(),
+            vec!["robotics/bumi.md"]
+        );
+        assert!(ix.outgoing("robotics/bumi.md").unwrap().is_empty());
     }
 
     #[test]

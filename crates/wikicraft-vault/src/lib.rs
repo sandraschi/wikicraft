@@ -18,7 +18,7 @@ pub use index::VaultIndex;
 pub use links::extract_wiki_links;
 pub use naming::{generate_permalink, note_rel_path, sanitize_filename};
 pub use note::{decode, parse_note, ParsedNote};
-pub use query::{NoteHit, NoteRecord, SearchType, VaultStatus};
+pub use query::{DirListing, NoteHit, NoteRecord, NoteSummary, SearchType, VaultStatus};
 pub use registry::{Registry, VaultEntry};
 pub use sync::SyncReport;
 pub use write::{EditMode, WriteOutcome};
