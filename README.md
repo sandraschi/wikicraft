@@ -47,10 +47,6 @@ Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH)
 ```powershell
 .\start.ps1        # or .\start.bat
 # or directly:
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 target\release\wikicraft.exe
 ```
 
@@ -58,88 +54,44 @@ target\release\wikicraft.exe
 
 ```bash
 # Seed initial demo documentation and ADRs
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp seed-demo
 
 # Check status and document counts
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp status
 
 # Synchronize with a GitHub repository wiki
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp gh-pull sandraschi/wikicraft
 wikicraft-mcp gh-status sandraschi/wikicraft
 wikicraft-mcp gh-push sandraschi/wikicraft --message "docs: sync from WikiCraft"
 
 # Export standalone static HTML website
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp site-export ./dist/site
 
 # Run concurrent HTTP/MCP server on port 11261
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp serve --port 11261
 
 # Watch a directory for real-time markdown updates
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp watch d:/Dev/repos/mcp-central-docs/standards
 
 # Save or update a markdown page
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp page-save architecture/db "Database Architecture" "We use SQLite WAL with [[architecture/overview]]."
 
 # Search documentation with highlighted snippets
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp search "SQLite"
 
 # Propose an Architecture Decision Record (ADR)
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp adr-save ADR-001 "Adopt Rust 2021" proposed "Need memory safety" "Adopt Rust across fleet" "Zero runtime overhead"
 
 # Import an entire folder of markdown documents
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp tree-import d:/Dev/repos/mcp-central-docs/standards
 
 # Launch MCP server on stdio for AI coding agents
-
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
 wikicraft-mcp mcp
 ```
 
 ## MCP Server Tools (17)
 
-When launched with `wikicraft-mcp mcp`, the server exposes 16 tools over JSON-RPC stdio:
+When launched with `wikicraft-mcp mcp`, the server exposes 17 tools over JSON-RPC stdio:
 
 | Tool | Parameters | Description |
 |---|---|---|
@@ -158,6 +110,7 @@ When launched with `wikicraft-mcp mcp`, the server exposes 16 tools over JSON-RP
 | `wiki_gh_pull` | `repo` | Clones or pulls a GitHub repository wiki (`owner/repo`) and ingests pages into SQLite. |
 | `wiki_gh_push` | `repo`, `message` (opt) | Exports pages and ADRs, auto-generates `_Sidebar.md`, and pushes via git to GitHub Wiki. |
 | `wiki_gh_status` | `repo` | Inspects local clone state, remote wiki URL, and last commit for a GitHub Wiki. |
+| `wiki_site_export` | `out_dir` | Exports pages and ADRs to a standalone static HTML website. |
 | `wiki_inbox_drain` | none | Acknowledges and clears pending signals in the wiki event bus inbox. |
 
 ## Vault spaces (V1, read-only, CLI only)
