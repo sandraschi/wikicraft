@@ -374,6 +374,44 @@ fn walk(root: &Path) -> Vec<String> {
 }
 
 #[test]
+fn a_running_mcp_server_watches_the_vault() {
+    let e = env();
+    let mut server = Command::new(env!("CARGO_BIN_EXE_wikicraft-mcp"))
+        .env("WIKICRAFT_VAULTS", e.dir.join("vaults.toml"))
+        .arg("--db")
+        .arg(e.dir.join("wiki.db"))
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    std::fs::write(
+        e.vault.join("dropped-in.md"),
+        "# Dropped In\n\nquokkafish\n",
+    )
+    .unwrap();
+    let found = (0..50).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let out = Command::new(env!("CARGO_BIN_EXE_wikicraft-mcp"))
+            .env("WIKICRAFT_VAULTS", e.dir.join("vaults.toml"))
+            .args(["vault", "search", "quokkafish"])
+            .output()
+            .unwrap();
+        serde_json::from_slice::<Value>(&out.stdout)
+            .map(|v| v["count"] == 1)
+            .unwrap_or(false)
+    });
+    drop(server.stdin.take());
+    let _ = server.wait();
+    assert!(
+        found,
+        "the server's watcher did not index a file written by another program"
+    );
+}
+
+#[test]
 fn four_servers_writing_at_once_lose_nothing() {
     let e = env();
     set_read_only(&e, false);

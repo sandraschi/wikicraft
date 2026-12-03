@@ -153,6 +153,16 @@ impl VaultIndex {
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    /// Remember when the file watcher last handled a change (shown by `status`).
+    pub(crate) fn record_event(&mut self) -> Result<(), VaultError> {
+        self.conn.execute(
+            "INSERT INTO meta (key, value) VALUES ('last_event', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [chrono::Utc::now().to_rfc3339()],
+        )?;
+        Ok(())
+    }
 }
 
 pub(crate) fn stem_lc(rel: &str) -> String {

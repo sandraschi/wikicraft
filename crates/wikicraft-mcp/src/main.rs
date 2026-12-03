@@ -195,6 +195,30 @@ impl ToolHost for Host {
     }
 }
 
+/// Start a file watcher for every registered vault whose folder exists. Another process may
+/// already watch a vault; then this one does not. Set WIKICRAFT_NO_WATCH=1 to skip.
+fn start_vault_watchers() -> Vec<wikicraft_vault::WatchHandle> {
+    if std::env::var("WIKICRAFT_NO_WATCH").is_ok_and(|v| v.trim() == "1") {
+        return Vec::new();
+    }
+    let reg = match wikicraft_vault::Registry::load(&wikicraft_vault::Registry::default_path()) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("wikicraft: vault registry not readable, no watchers: {e}");
+            return Vec::new();
+        }
+    };
+    let mut handles = Vec::new();
+    for v in &reg.vaults {
+        match wikicraft_vault::start_watcher(&reg.index_path(&v.name), &v.root) {
+            Ok(Some(h)) => handles.push(h),
+            Ok(None) => {}
+            Err(e) => eprintln!("wikicraft: not watching vault {:?}: {e}", v.name),
+        }
+    }
+    handles
+}
+
 fn default_db() -> PathBuf {
     if let Ok(p) = std::env::var("WIKICRAFT_DB") {
         if !p.trim().is_empty() {
@@ -242,6 +266,7 @@ fn main() -> ExitCode {
     };
 
     if is_mcp {
+        let _watchers = start_vault_watchers();
         let mut host = Host { ctx };
         return match serve_stdio(&mut host) {
             Ok(()) => ExitCode::SUCCESS,
@@ -254,7 +279,10 @@ fn main() -> ExitCode {
 
     match cli.cmd.unwrap_or(Cmd::Status) {
         Cmd::Mcp => unreachable!(),
-        Cmd::Serve { port, host } => serve_http(&host, port, ctx),
+        Cmd::Serve { port, host } => {
+            let _watchers = start_vault_watchers();
+            serve_http(&host, port, ctx)
+        }
         Cmd::Watch {
             path,
             poll_interval_secs,

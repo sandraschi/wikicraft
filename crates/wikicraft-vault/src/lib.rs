@@ -11,6 +11,7 @@ pub mod note;
 pub mod query;
 pub mod registry;
 pub mod sync;
+pub mod watch;
 pub mod write;
 
 pub use error::VaultError;
@@ -21,4 +22,5 @@ pub use note::{decode, parse_note, ParsedNote};
 pub use query::{DirListing, NoteHit, NoteRecord, NoteSummary, SearchType, VaultStatus};
 pub use registry::{Registry, VaultEntry};
 pub use sync::SyncReport;
+pub use watch::{start_watcher, WatchHandle};
 pub use write::{EditMode, WriteOutcome};

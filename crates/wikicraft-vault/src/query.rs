@@ -60,6 +60,8 @@ pub struct VaultStatus {
     /// Notes indexed with a warning (unreadable frontmatter, invalid UTF-8).
     pub warnings: usize,
     pub last_full_scan: Option<String>,
+    /// When the file watcher last handled a change, if one has run.
+    pub last_event: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -403,6 +405,11 @@ impl VaultIndex {
                     [],
                     |r| r.get(0),
                 )
+                .optional()?,
+            last_event: c
+                .query_row("SELECT value FROM meta WHERE key = 'last_event'", [], |r| {
+                    r.get(0)
+                })
                 .optional()?,
         })
     }
