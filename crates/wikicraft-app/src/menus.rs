@@ -8,6 +8,7 @@
 
 use craft_biz_ui::bookend::{self, Spec};
 use craft_biz_ui::menu::{self, Item, Menu};
+use craft_biz_ui::skins::SkinId;
 use craft_biz_ui::theme;
 use egui::{Key, Modifiers};
 use serde_json::{json, Value};
@@ -32,6 +33,13 @@ pub struct MenuState {
     pub gh_drawer: bool,
     pub export_drawer: bool,
     pub mcd_found: bool,
+    /// Craft skins on (otherwise the suite theme).
+    pub skin_on: bool,
+    /// Index of the current skin in `SkinId::ALL`.
+    pub skin: usize,
+    /// Animated backdrop allowed (off = still frame, reduced motion).
+    pub animate: bool,
+    pub skin_drawer: bool,
 }
 
 /// What WikiCraft adds to the bookend: (File items, View items, middle menus).
@@ -93,6 +101,8 @@ pub fn app_menus(s: &MenuState, de: bool) -> (Vec<Item>, Vec<Item>, Vec<Menu>) {
         .checked(s.gh_drawer),
         Item::action(t("Export-Leiste", "Export Drawer"), "view.export_drawer")
             .checked(s.export_drawer),
+        Item::sep(),
+        Item::sub(t("Skin", "Skin"), skin_items(s, de)),
     ];
 
     let edit_only = |it: Item| it.enabled(s.editing).hint(need_edit.clone());
@@ -174,6 +184,60 @@ pub fn app_menus(s: &MenuState, de: bool) -> (Vec<Item>, Vec<Item>, Vec<Menu>) {
     (file, view, vec![insert, modify, commands])
 }
 
+/// View > Skin: suite theme or one of the shared craft skins, plus the
+/// Daylight switch, still/animated backdrop and the settings drawer.
+fn skin_items(s: &MenuState, de: bool) -> Vec<Item> {
+    let t = |g: &str, e: &str| bookend::t(de, g, e).to_string();
+    let need_skin = t("Zuerst einen Skin einschalten.", "Turn a skin on first.");
+    let mut items = vec![
+        Item::action(
+            t("Suite-Design (Standard)", "Suite Theme (Default)"),
+            "view.skin.off",
+        )
+        .checked(!s.skin_on),
+        Item::sep(),
+    ];
+    for (i, skin) in SkinId::ALL.iter().enumerate() {
+        items.push(
+            Item::action(skin.label(), &format!("view.skin.id.{i}"))
+                .checked(s.skin_on && s.skin == i),
+        );
+    }
+    items.push(Item::sep());
+    items.push(Item::action(
+        t("Nächster Skin", "Next Skin"),
+        "view.skin.next",
+    ));
+    items.push(
+        Item::action(
+            t(
+                "Tag / Nacht (Daylight Studio)",
+                "Day / Night (Daylight Studio)",
+            ),
+            "view.skin.daylight",
+        )
+        .enabled(s.skin_on)
+        .hint(need_skin.clone()),
+    );
+    items.push(
+        Item::action(
+            t("Hintergrund animieren", "Animate Backdrop"),
+            "view.skin.animate",
+        )
+        .checked(s.animate)
+        .enabled(s.skin_on)
+        .hint(need_skin),
+    );
+    items.push(
+        Item::action(
+            t("Skin-Einstellungen", "Skin Settings Drawer"),
+            "view.skin_drawer",
+        )
+        .checked(s.skin_drawer),
+    );
+    items
+}
+
 /// Full menu bar for `s` in one language, as the window draws it.
 pub fn full_menus(s: &MenuState, de: bool) -> Vec<Menu> {
     let (file, view, middle) = app_menus(s, de);
@@ -211,7 +275,43 @@ pub const BODY_LABELS: &[&str] = &[
     "Formal lifecycle records: proposed -> accepted/rejected -> superseded",
     "Full-Text Documentation Search (SQLite FTS5)",
     "Architecture Decision Records (ADRs)",
+    "Skins",
+    "Use Skins",
+    "Back to Suite Theme",
+    "Next skin (View > Skin)",
+    "MCD repository not found automatically.",
 ];
+
+/// `--smoke` / test check over every shared skin as WikiCraft paints it
+/// (suite tokens taken from the skin): text >= 7:1 and weak and accent
+/// text >= 4.5:1 on the card, the drawers and the canvas.
+pub fn skin_check() -> Result<Value, String> {
+    let mut errors = Vec::new();
+    for skin in SkinId::ALL {
+        let t = skin.palette(skin.recommended_decor()).tokens();
+        for (bg_name, bg) in [
+            ("card", t.surface),
+            ("drawer", t.sunken),
+            ("canvas", t.canvas),
+        ] {
+            for (what, fg, min) in [
+                ("text", t.text, 7.0),
+                ("weak text", t.text_weak, 4.5),
+                ("accent text", t.accent, 4.5),
+            ] {
+                let c = theme::contrast(fg, bg);
+                if c < min {
+                    errors.push(format!("{}: {what} on {bg_name} is {c:.2}:1", skin.label()));
+                }
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(json!({ "skins": SkinId::ALL.len() }))
+    } else {
+        Err(errors.join("\n"))
+    }
+}
 
 /// `--smoke` / test check over both languages, with every item enabled and
 /// disabled: the bookend layout and Help suite, no shortcut used twice, and
@@ -232,6 +332,10 @@ pub fn menu_check() -> Result<Value, String> {
             gh_drawer: true,
             export_drawer: true,
             mcd_found: true,
+            skin_on: true,
+            skin: 3,
+            animate: true,
+            skin_drawer: true,
         },
     ];
     let mut errors = Vec::new();
@@ -403,6 +507,46 @@ mod tests {
         assert_eq!(find(&editing, "Save Page"), Some(true));
         assert_eq!(find(&editing, "Code Block"), Some(true));
         assert_eq!(find(&editing, "Edit Page"), Some(false));
+    }
+
+    #[test]
+    fn every_skin_is_readable_in_wikicraft() {
+        let r = skin_check();
+        assert!(r.is_ok(), "{r:?}");
+    }
+
+    #[test]
+    fn skin_menu_lists_suite_theme_and_every_skin() {
+        let leaves = |s: &MenuState| {
+            menu::leaves(&full_menus(s, false))
+                .into_iter()
+                .map(|i| (i.label.clone(), i.checked, i.enabled))
+                .collect::<Vec<_>>()
+        };
+        let off = leaves(&MenuState::default());
+        assert!(off
+            .iter()
+            .any(|(l, c, _)| l == "Suite Theme (Default)" && *c == Some(true)));
+        for skin in SkinId::ALL {
+            assert!(
+                off.iter().any(|(l, _, _)| l == skin.label()),
+                "{skin:?} missing"
+            );
+        }
+        assert!(off
+            .iter()
+            .any(|(l, _, e)| l == "Day / Night (Daylight Studio)" && !*e));
+        let on = leaves(&MenuState {
+            skin_on: true,
+            skin: 8,
+            ..MenuState::default()
+        });
+        assert!(on
+            .iter()
+            .any(|(l, c, _)| l == SkinId::ALL[8].label() && *c == Some(true)));
+        assert!(on
+            .iter()
+            .any(|(l, c, _)| l == "Suite Theme (Default)" && *c == Some(false)));
     }
 
     #[test]

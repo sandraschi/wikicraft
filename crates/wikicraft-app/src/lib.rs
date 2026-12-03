@@ -6,9 +6,10 @@ pub mod menus;
 use craft_biz::bus::Bus;
 use craft_biz_ui::bookend::{self, Bar, Spec};
 use craft_biz_ui::shell::{self, settings_path, UiSettings};
+use craft_biz_ui::skins::{self, SkinId, SkinState};
 use craft_biz_ui::theme::{self, Tone};
 use craft_biz_ui::widgets;
-use eframe::egui::{self, Color32, CornerRadius, RichText, ScrollArea, Stroke};
+use eframe::egui::{self, CornerRadius, RichText, ScrollArea, Stroke};
 use std::path::{Path, PathBuf};
 use wikicraft_core::{dispatch, extract_wiki_links, Command, Confinement, Ctx};
 use wikicraft_store::{Adr, Page, PageSummary, SearchResult, Store, WikiStats};
@@ -58,6 +59,40 @@ pub struct WikiCraftApp {
     bar: Bar,
     /// Set by File > New Page: focus the new-page id field next frame.
     focus_new_page: bool,
+    /// Shared craft skin (`%LOCALAPPDATA%\wikicraft\skin.json`). Only used
+    /// while `appearance.skin_on` is set; otherwise the suite theme applies.
+    skin: SkinState,
+    appearance: Appearance,
+    appearance_file: PathBuf,
+    /// View > Skin > Skin Settings drawer (frame, backdrop, intensity).
+    show_skin_bar: bool,
+}
+
+/// WikiCraft's own appearance choice, kept beside `ui.json`. Skins are
+/// opt-in: with no file the window uses the suite theme as before.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Appearance {
+    #[serde(default)]
+    pub skin_on: bool,
+}
+
+impl Appearance {
+    pub fn load(path: &Path) -> Option<Self> {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+    }
+
+    pub fn save(&self, path: &Path) {
+        if let Ok(text) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+}
+
+/// Path of `appearance.json`, next to the settings file.
+pub fn appearance_path(settings_file: &Path) -> PathBuf {
+    settings_file.with_file_name("appearance.json")
 }
 
 /// Widget id of the page editor, so Insert can place text at its cursor.
@@ -121,6 +156,14 @@ impl WikiCraftApp {
     fn new(ctx: Ctx, db_path: PathBuf) -> Self {
         let s_path = settings_path(&db_path);
         let settings = UiSettings::load(&s_path);
+        let appearance_file = appearance_path(&s_path);
+        let first_appearance = Appearance::load(&appearance_file);
+        let mut skin = SkinState::load("wikicraft");
+        if first_appearance.is_none() {
+            // A reading app: animated backdrops start frozen until asked for.
+            skin.animate_backdrop = false;
+        }
+        let appearance = first_appearance.unwrap_or_default();
         let default_export = std::env::var("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."))
@@ -163,6 +206,10 @@ impl WikiCraftApp {
             last_export_info: None,
             bar: Bar::new(),
             focus_new_page: false,
+            skin,
+            appearance,
+            appearance_file,
+            show_skin_bar: false,
         };
         app.reload();
         if app.stats.page_count == 0 {
@@ -462,7 +509,11 @@ impl WikiCraftApp {
             description: "Local-first Markdown wiki with FTS5 search, ADRs, and GitHub Wiki sync.",
             repository: "https://github.com/sandraschi/wikicraft",
             docs: &docs,
-            dark: self.settings.dark,
+            dark: if self.appearance.skin_on {
+                !self.skin.palette().is_light
+            } else {
+                self.settings.dark
+            },
             zoom: self.settings.zoom,
             lang_de,
             file,
@@ -472,6 +523,15 @@ impl WikiCraftApp {
         let change = self.bar.show(ui, &spec);
         if let Some(dark) = change.dark {
             self.settings.dark = dark;
+            if self.appearance.skin_on {
+                // The bar's Light/Dark switch maps to Daylight Studio and back.
+                let want_light = !dark;
+                if want_light != (self.skin.skin == SkinId::DaylightStudio) {
+                    self.skin.toggle_daylight();
+                }
+                self.skin.apply_to_ctx(ui.ctx());
+            }
+            let _ = self.settings.save(&self.settings_file);
         }
         if let Some(zoom) = change.zoom {
             self.settings.zoom = zoom;
@@ -500,6 +560,51 @@ impl WikiCraftApp {
             gh_drawer: self.show_gh_wiki_bar,
             export_drawer: self.show_export_bar,
             mcd_found: locate_mcd_root().is_some(),
+            skin_on: self.appearance.skin_on,
+            skin: SkinId::ALL
+                .iter()
+                .position(|s| *s == self.skin.skin)
+                .unwrap_or(0),
+            animate: self.skin.animate_backdrop,
+            skin_drawer: self.show_skin_bar,
+        }
+    }
+
+    /// Skins on or off. Off restores the suite theme in the current mode.
+    fn set_skin_on(&mut self, ctx: &egui::Context, on: bool) {
+        self.appearance.skin_on = on;
+        self.appearance.save(&self.appearance_file);
+        if on {
+            self.skin.apply_to_ctx(ctx);
+            self.settings.dark = !self.skin.palette().is_light;
+            self.status_msg = format!("Skin: {}", self.skin.skin.label());
+        } else {
+            let dark = self.settings.dark;
+            shell::set_dark(ctx, &mut self.settings, dark);
+            self.status_msg = "Suite theme (skins off).".to_string();
+        }
+        let _ = self.settings.save(&self.settings_file);
+    }
+
+    fn select_skin(&mut self, ctx: &egui::Context, skin: SkinId) {
+        self.skin.select(skin);
+        if self.appearance.skin_on {
+            self.skin.apply_to_ctx(ctx);
+            self.settings.dark = !self.skin.palette().is_light;
+            self.status_msg = format!("Skin: {}", skin.label());
+        } else {
+            self.set_skin_on(ctx, true);
+        }
+    }
+
+    /// Colour tokens for the body: the skin's when skins are on in the
+    /// standalone window, the suite theme otherwise (and always when embedded,
+    /// where the host owns the look).
+    fn body_tokens(&self, ctx: &egui::Context, standalone: bool) -> theme::Tokens {
+        if standalone && self.appearance.skin_on {
+            self.skin.palette().tokens()
+        } else {
+            theme::current(ctx)
         }
     }
 
@@ -567,7 +672,40 @@ impl WikiCraftApp {
                 self.check_gh_wiki_status();
             }
             "cmd.export" => self.export_site(),
+            "view.skin.on" => self.set_skin_on(ctx, true),
+            "view.skin.off" => self.set_skin_on(ctx, false),
+            "view.skin.next" => {
+                let next = if self.appearance.skin_on {
+                    self.skin.skin.next()
+                } else {
+                    self.skin.skin
+                };
+                self.select_skin(ctx, next);
+            }
+            "view.skin.daylight" => {
+                if !self.appearance.skin_on {
+                    self.set_skin_on(ctx, true);
+                }
+                self.skin.toggle_daylight();
+                self.skin.apply_to_ctx(ctx);
+                self.settings.dark = !self.skin.palette().is_light;
+                let _ = self.settings.save(&self.settings_file);
+            }
+            "view.skin.animate" => {
+                self.skin.animate_backdrop = !self.skin.animate_backdrop;
+                self.skin.save();
+            }
+            "view.skin_drawer" => self.show_skin_bar = !self.show_skin_bar,
             other => {
+                if let Some(i) = other
+                    .strip_prefix("view.skin.id.")
+                    .and_then(|n| n.parse::<usize>().ok())
+                {
+                    if let Some(skin) = SkinId::ALL.get(i) {
+                        self.select_skin(ctx, *skin);
+                    }
+                    return;
+                }
                 if let Some(dir) = other.strip_prefix("cmd.mcd.") {
                     if let Some(mcd) = locate_mcd_root() {
                         let label = menus::MCD_SECTIONS
@@ -630,14 +768,60 @@ impl WikiCraftApp {
 
 impl eframe::App for WikiCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.appearance.skin_on {
+            // The skin owns the visuals while it is on, as in DevCraft.
+            self.skin.apply_to_ctx(ui.ctx());
+        }
         self.paint_menu(ui);
-        self.render_body(ui, true);
+        if self.appearance.skin_on {
+            self.render_skinned(ui);
+        } else {
+            self.render_body(ui, true);
+        }
+    }
+}
+
+/// Gap between the window edge and the skinned content card, where the
+/// backdrop shows. Text never sits on the backdrop itself.
+const SKIN_GUTTER: i8 = 14;
+
+impl WikiCraftApp {
+    /// Backdrop around one solid skin card that holds the whole body: the
+    /// pages, editor and lists are always on the card fill, never on the
+    /// (possibly animated) backdrop.
+    fn render_skinned(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.available_rect_before_wrap();
+        let palette = self.skin.palette();
+        let animate = self.skin.animate_backdrop && self.skin.backdrop.animated();
+        let time = if animate {
+            ui.ctx().input(|i| i.time) as f32
+        } else {
+            skins::FROZEN_BACKDROP_TIME
+        };
+        let backdrop = self.skin.backdrop;
+        let intensity = self.skin.backdrop_intensity;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            ui.shrink_clip_rect(rect);
+            skins::paint_backdrop(ui, &palette, backdrop, time, 0.3, intensity);
+            egui::Frame::new()
+                .inner_margin(egui::Margin::same(SKIN_GUTTER))
+                .show(ui, |ui| {
+                    skins::skin_card(ui, &palette, |ui| {
+                        ui.set_min_size(ui.available_size());
+                        self.render_body(ui, true);
+                    });
+                });
+        });
+        if animate {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(120));
+        }
     }
 }
 
 impl WikiCraftApp {
     fn render_body(&mut self, ui: &mut egui::Ui, standalone: bool) {
-        let t = theme::current(ui.ctx());
+        let t = self.body_tokens(ui.ctx(), standalone);
 
         // Header bar
         ui.horizontal_wrapped(|ui| {
@@ -742,15 +926,37 @@ impl WikiCraftApp {
 
             if standalone {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mode_icon = if self.settings.dark { "Light" } else { "Dark" };
-                    if ui
-                        .button(mode_icon)
-                        .on_hover_text("Toggle High-Contrast Light/Dark mode")
-                        .clicked()
-                    {
-                        let new_dark = !self.settings.dark;
-                        shell::set_dark(ui.ctx(), &mut self.settings, new_dark);
-                        let _ = self.settings.save(&self.settings_file);
+                    if self.appearance.skin_on {
+                        // Accelerators for View > Skin (same actions).
+                        let is_light = self.skin.palette().is_light;
+                        if skins::theme_toggle_button(ui, is_light) {
+                            self.apply_action(&ctx, "view.skin.daylight");
+                        }
+                        if ui
+                            .button(format!("Skin: {}", self.skin.skin.short_label()))
+                            .on_hover_text("Next skin (View > Skin)")
+                            .clicked()
+                        {
+                            self.apply_action(&ctx, "view.skin.next");
+                        }
+                    } else {
+                        let mode_icon = if self.settings.dark { "Light" } else { "Dark" };
+                        if ui
+                            .button(mode_icon)
+                            .on_hover_text("Toggle High-Contrast Light/Dark mode")
+                            .clicked()
+                        {
+                            let new_dark = !self.settings.dark;
+                            shell::set_dark(ui.ctx(), &mut self.settings, new_dark);
+                            let _ = self.settings.save(&self.settings_file);
+                        }
+                        if ui
+                            .button("Skins")
+                            .on_hover_text("Turn on craft skins (View > Skin)")
+                            .clicked()
+                        {
+                            self.apply_action(&ctx, "view.skin.on");
+                        }
                     }
                     ui.label(
                         RichText::new(format!("Actor: {}", self.ctx.actor)).color(t.text_weak),
@@ -832,9 +1038,11 @@ impl WikiCraftApp {
                                 self.import_path(&path, "MCD Architecture");
                             }
                         } else {
-                            ui.colored_label(
-                                Color32::from_rgb(220, 100, 100),
+                            // Was a fixed light red, about 3:1 on the light drawer.
+                            widgets::pill(
+                                ui,
                                 "MCD repository not found automatically.",
+                                Tone::Danger,
                             );
                         }
 
@@ -953,6 +1161,31 @@ impl WikiCraftApp {
         }
 
         ui.separator();
+
+        // Skin settings drawer (View > Skin > Skin Settings): the shared card.
+        if standalone && self.show_skin_bar {
+            ui.add_space(4.0);
+            let before = self.skin.skin;
+            skins::skin_settings_card(ui, &mut self.skin);
+            if self.skin.skin != before && !self.appearance.skin_on {
+                // Picking a palette in the card turns skins on.
+                let ctx = ui.ctx().clone();
+                self.set_skin_on(&ctx, true);
+            }
+            if ui
+                .button(if self.appearance.skin_on {
+                    "Back to Suite Theme"
+                } else {
+                    "Use Skins"
+                })
+                .clicked()
+            {
+                let ctx = ui.ctx().clone();
+                let on = !self.appearance.skin_on;
+                self.set_skin_on(&ctx, on);
+            }
+            ui.separator();
+        }
 
         let mut nav_to_page = None;
 
@@ -1408,7 +1641,8 @@ impl WikiCraftApp {
                                                 for bl in &backlinks {
                                                     if ui
                                                         .button(
-                                                            RichText::new(bl).color(t.accent_soft),
+                                                            // accent_soft is a fill colour; as text it was unreadable.
+                                                            RichText::new(bl).color(t.accent),
                                                         )
                                                         .clicked()
                                                     {

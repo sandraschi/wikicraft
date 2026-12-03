@@ -10,13 +10,20 @@ fn main() -> eframe::Result<()> {
     if args.iter().any(|a| a == "--smoke") {
         // Tier 4: the real WikiCraft menu bar in both languages, the Help
         // suite, no shared shortcuts, and no tofu in labels.
-        match wikicraft_app::menus::menu_check() {
-            Ok(v) => {
-                println!("smoke: ok (wikicraft) {v}");
+        // Tier 6: every shared skin keeps WikiCraft's text readable.
+        let menus = wikicraft_app::menus::menu_check();
+        let skins = wikicraft_app::menus::skin_check();
+        match (menus, skins) {
+            (Ok(v), Ok(s)) => {
+                println!("smoke: ok (wikicraft) {v} skins {s}");
                 return Ok(());
             }
-            Err(e) => {
+            (Err(e), _) => {
                 eprintln!("smoke: menu: {e}");
+                std::process::exit(1);
+            }
+            (_, Err(e)) => {
+                eprintln!("smoke: skins: {e}");
                 std::process::exit(1);
             }
         }

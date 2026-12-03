@@ -61,3 +61,20 @@ crates.io before writing anything an existing crate does, git and gh done by the
 
 - `D:\Dev\repos\temp\skinwork\` holds read-only copies of `skins.rs`, `theme.rs`, `bookend.rs`
   and WikiCraft app sources made for reading. Safe to delete.
+
+## Update 2026-12-03 14:40: S1 done (Claude)
+
+- `craft-biz` `crates/craft-biz-ui/src/skins.rs`: added `SkinPalette::tokens()` (skin palette to
+  suite `theme::Tokens`) and test `skin_tokens_keep_suite_contrast` (text 7:1, weak and accent
+  text 4.5:1 on surface, sunken and canvas; on_accent 4.5:1). Additive only.
+- `wikicraft-app`: skins wired in. Opt-in: `appearance.json` beside `ui.json` (`skin_on`, default
+  off, so the window looks as before). When on: skin visuals each frame, backdrop in a 14 pt
+  gutter around one solid `skin_card` holding the whole body, body colours from `tokens()`,
+  `View > Skin` submenu, top-row Skin and Sun/Moon buttons, skin settings drawer, bookend
+  Light/Dark mapped to Daylight Studio. Animated backdrops start frozen on first run.
+- Readability fixes found on the way: the "MCD repository not found" label (fixed light red,
+  about 3:1 on the light drawer) is now a Danger pill; graph backlinks used `accent_soft` (a fill
+  colour) as text and now use `accent`.
+- Checks: fmt, clippy `-D warnings`, `cargo test --workspace` green in both repos; `wikicraft
+  --smoke` reports 9 skins. Not done: a visual look at the running window, golden screenshots.
+- Still open: S2 rest (Archive Paper skins, goldens), then Tier 7 from D0.
