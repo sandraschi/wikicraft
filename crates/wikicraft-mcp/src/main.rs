@@ -26,6 +26,9 @@ struct Cli {
     /// Print machine-readable JSON only.
     #[arg(long, global = true)]
     json: bool,
+    /// Also offer the vault tools under the memops names adn_notes, adn_search, adn_nav.
+    #[arg(long, global = true)]
+    adn_aliases: bool,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -206,6 +209,7 @@ fn default_db() -> PathBuf {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    wikicraft_core::vault_tools::set_adn_aliases(cli.adn_aliases);
     let db_path = cli.db.unwrap_or_else(default_db);
 
     let is_mcp = matches!(cli.cmd, Some(Cmd::Mcp));

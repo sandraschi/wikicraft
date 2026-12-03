@@ -142,15 +142,15 @@ impl VaultIndex {
         if !self.root.is_dir() {
             return Err(VaultError::RootMissing(self.root.clone()));
         }
-        let mut report = SyncReport::default();
-        let files = scan(&self.root, &mut report.warnings);
-        report.scanned = files.len();
-
-        // Take the write lock before looking at the index, so that two processes syncing the
-        // same vault run one after the other and the second sees what the first wrote.
+        // Take the write lock before looking at the files or the index. A scan taken before
+        // the lock could miss a note another process writes and indexes while this one waits,
+        // and the pass would then delete that note's row as gone.
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut report = SyncReport::default();
+        let files = scan(&self.root, &mut report.warnings);
+        report.scanned = files.len();
         let mut existing: HashMap<String, (i64, i64, i64, String)> = HashMap::new();
         {
             let mut st = tx.prepare("SELECT path, id, mtime_ns, size, content_hash FROM notes")?;
@@ -241,6 +241,23 @@ impl VaultIndex {
         index::set_meta(&tx, "last_full_scan", &chrono::Utc::now().to_rfc3339())?;
         tx.commit()?;
         Ok(report)
+    }
+
+    /// Reconcile once if this index has never been synced (a new or rebuilt index), so the
+    /// first query does not answer from an empty index. `None` when nothing was needed.
+    pub fn ensure_scanned(&mut self) -> Result<Option<SyncReport>, VaultError> {
+        let scanned: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'last_full_scan'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if scanned.is_some() {
+            return Ok(None);
+        }
+        self.reconcile().map(Some)
     }
 
     /// Check one note against its file and update the index if they differ. Returns true when
@@ -658,6 +675,42 @@ pub(crate) mod tests {
             1,
             "and rebuilt from the files"
         );
+    }
+
+    #[test]
+    fn many_processes_opening_a_new_index_at_once_do_not_wreck_it() {
+        for round in 0..5 {
+            let f = fx(&[("a.md", "x")]);
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+            let handles: Vec<_> = (0..8)
+                .map(|k| {
+                    let (db, root, b) = (f.db.clone(), f.root.clone(), barrier.clone());
+                    std::thread::spawn(move || -> Result<(), String> {
+                        b.wait();
+                        let mut ix = VaultIndex::open(&db, &root).map_err(|e| e.to_string())?;
+                        ix.ensure_scanned().map_err(|e| e.to_string())?;
+                        put(&root, &format!("t{k}.md"), b"y");
+                        ix.refresh_note(&format!("t{k}.md"))
+                            .map_err(|e| e.to_string())?;
+                        Ok(())
+                    })
+                })
+                .collect();
+            for h in handles {
+                assert_eq!(h.join().unwrap(), Ok(()), "round {round}");
+            }
+            assert_eq!(paths(&open(&f)).len(), 9, "round {round}");
+        }
+    }
+
+    #[test]
+    fn ensure_scanned_syncs_a_new_index_once() {
+        let f = fx(&[("a.md", "x")]);
+        let mut ix = open(&f);
+        assert_eq!(ix.ensure_scanned().unwrap().map(|r| r.indexed), Some(1));
+        put(&f.root, "b.md", b"y");
+        assert!(ix.ensure_scanned().unwrap().is_none(), "already scanned");
+        assert_eq!(paths(&ix), vec!["a.md"]);
     }
 
     #[test]

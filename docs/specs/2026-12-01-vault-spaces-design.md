@@ -173,7 +173,9 @@ registers the tools. `wikicraft-app` gains a vault view.
   links are kept with a null target and resolved when the target appears.
 - `meta`: schema version, last full scan time, last watcher event time.
 
-Opened with WAL and an explicit `busy_timeout` of 5 seconds.
+Opened with WAL and an explicit `busy_timeout` of 5 seconds. (Raised to 30 seconds in V2,
+2026-12-03: four writers flushing files under the lock starved a waiter past 5 seconds when
+the whole test suite ran in parallel.)
 
 ### 5.4 What gets indexed
 

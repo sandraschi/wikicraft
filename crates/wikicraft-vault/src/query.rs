@@ -90,7 +90,8 @@ fn count(conn: &Connection, sql: &str) -> Result<usize, VaultError> {
 }
 
 /// All notes an identifier could mean, at the first level that matches anything:
-/// exact path, permalink, title, file stem (the last two ignoring case). A `memory://` URL
+/// exact path, permalink (written, or derived from the path when none is written), title,
+/// file stem (the last two ignoring case). A `memory://` URL
 /// is tried as written and then without its first segment (the project name).
 pub(crate) fn lookup(
     conn: &Connection,
@@ -110,9 +111,11 @@ pub(crate) fn lookup(
     }
     for cand in candidates.iter().filter(|c| !c.is_empty()) {
         let lc = cand.to_lowercase();
-        let levels: [(&str, &str); 4] = [
+        let levels: [(&str, &str); 5] = [
             ("path = ?1", cand),
             ("permalink = ?1", cand),
+            // memops gives every note a permalink from its path when the file names none.
+            ("permalink IS NULL AND auto_permalink = ?1", cand),
             ("title_lc = ?1", &lc),
             ("stem_lc = ?1", &lc),
         ];
@@ -440,6 +443,28 @@ mod tests {
         assert_eq!(ix.resolve("robofang: the mesh").unwrap(), p);
         assert_eq!(ix.resolve("ROBOFANG_MESH").unwrap(), p);
         assert_eq!(ix.resolve("  Bumi MCP ").unwrap(), "robotics/bumi.md");
+    }
+
+    #[test]
+    fn resolve_by_permalink_derived_from_the_path_when_frontmatter_has_none() {
+        let (f, mut ix) = sample();
+        assert_eq!(
+            ix.resolve("journal/2026-12-01").unwrap(),
+            "journal/2026-12-01.md"
+        );
+        assert_eq!(
+            ix.resolve("memory://main/journal/2026-12-01").unwrap(),
+            "journal/2026-12-01.md"
+        );
+        std::fs::create_dir_all(f.root.join("x")).unwrap();
+        std::fs::rename(
+            f.root.join("journal/2026-12-01.md"),
+            f.root.join("x/Moved_Note.md"),
+        )
+        .unwrap();
+        ix.reconcile().unwrap();
+        assert_eq!(ix.resolve("x/moved-note").unwrap(), "x/Moved_Note.md");
+        assert!(ix.resolve("journal/2026-12-01").is_err());
     }
 
     #[test]

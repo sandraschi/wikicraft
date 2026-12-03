@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use wikicraft_store::{AdrStatus, Store};
 
+pub mod vault_tools;
+
 pub const APP: &str = "wikicraft";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -94,6 +96,11 @@ pub enum Command {
     VaultRead {
         vault: Option<String>,
         identifier: String,
+    },
+    /// One of the MCP vault tools (`wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav`).
+    VaultCall {
+        tool: String,
+        args: Value,
     },
 }
 
@@ -185,7 +192,24 @@ impl Command {
                 }
             }
             "wiki_inbox_drain" => Command::InboxDrain,
-            other => return Err(format!("unknown wikicraft tool: {other}")),
+            other => {
+                let canonical = match vault_tools::adn_alias(other) {
+                    Some(c) if vault_tools::adn_aliases_enabled() => c,
+                    Some(_) => {
+                        return Err(format!(
+                            "{other} is only offered when wikicraft-mcp runs with --adn-aliases"
+                        ))
+                    }
+                    None => other,
+                };
+                match vault_tools::VaultTool::from_name(canonical) {
+                    Some(_) => Command::VaultCall {
+                        tool: canonical.to_string(),
+                        args: a.clone(),
+                    },
+                    None => return Err(format!("unknown wikicraft tool: {other}")),
+                }
+            }
         })
     }
 }
@@ -1501,6 +1525,11 @@ pub fn dispatch(cmd: &Command, ctx: &mut Ctx) -> Result<Value, String> {
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "vault": entry.name, "count": hits.len(), "hits": hits }))
         }
+        Command::VaultCall { tool, args } => {
+            let t = vault_tools::VaultTool::from_name(tool)
+                .ok_or_else(|| format!("unknown vault tool {tool}"))?;
+            vault_tools::call(t, args)
+        }
         Command::VaultRead { vault, identifier } => {
             let (entry, mut index) = open_vault(vault)?;
             let path = index.resolve(identifier).map_err(|e| e.to_string())?;
@@ -1514,7 +1543,7 @@ pub fn dispatch(cmd: &Command, ctx: &mut Ctx) -> Result<Value, String> {
 }
 
 pub fn tools() -> Vec<Value> {
-    vec![
+    let mut list = vec![
         tool(
             "wiki_status",
             "Report wikicraft status, page counts, ADR counts, and health",
@@ -1650,7 +1679,12 @@ pub fn tools() -> Vec<Value> {
             json!({}),
             &[],
         ),
-    ]
+    ];
+    list.extend(vault_tools::vault_tools());
+    if vault_tools::adn_aliases_enabled() {
+        list.extend(vault_tools::alias_tools());
+    }
+    list
 }
 
 #[cfg(test)]

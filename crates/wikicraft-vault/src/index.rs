@@ -1,13 +1,13 @@
 //! The per-vault index database. Disposable: it can be deleted and rebuilt from the files.
 
 use crate::error::VaultError;
+use crate::naming::generate_permalink;
 use crate::note::{file_stem, ParsedNote};
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const SCHEMA: &str = "
-PRAGMA journal_mode = WAL;
 
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS notes (
     title TEXT NOT NULL,
     title_lc TEXT NOT NULL,
     permalink TEXT,
+    auto_permalink TEXT NOT NULL,
     note_type TEXT,
     mtime_ns INTEGER NOT NULL,
     size INTEGER NOT NULL,
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE INDEX IF NOT EXISTS notes_title_lc ON notes(title_lc);
 CREATE INDEX IF NOT EXISTS notes_stem_lc ON notes(stem_lc);
 CREATE INDEX IF NOT EXISTS notes_permalink ON notes(permalink);
+CREATE INDEX IF NOT EXISTS notes_auto_permalink ON notes(auto_permalink);
 CREATE INDEX IF NOT EXISTS notes_hash ON notes(content_hash);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body, tags);
@@ -55,7 +57,7 @@ CREATE TABLE IF NOT EXISTS meta (
 ";
 
 /// Bump when the tables change. An index with any other version is discarded on open.
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 fn drop_all_tables(conn: &Connection) -> Result<(), VaultError> {
     let names = {
@@ -79,6 +81,30 @@ fn drop_all_tables(conn: &Connection) -> Result<(), VaultError> {
     Ok(())
 }
 
+/// Switch the index to WAL. SQLite does not apply the busy timeout to this switch, so a
+/// process that loses the race to another one opening the same new file retries briefly.
+fn enable_wal(conn: &Connection) -> Result<(), VaultError> {
+    let mut last = None;
+    for _ in 0..250 {
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0)) {
+            Ok(_) => return Ok(()),
+            Err(rusqlite::Error::SqliteFailure(f, m))
+                if matches!(
+                    f.code,
+                    rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+                ) =>
+            {
+                last = Some(rusqlite::Error::SqliteFailure(f, m));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(last
+        .map(VaultError::Db)
+        .unwrap_or_else(|| VaultError::Config("could not switch the index to WAL".to_string())))
+}
+
 /// An open index for one vault.
 pub struct VaultIndex {
     pub(crate) conn: Connection,
@@ -99,16 +125,24 @@ impl VaultIndex {
         if let Some(parent) = index_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let conn = Connection::open(index_path)?;
-        conn.busy_timeout(Duration::from_secs(5))?;
-        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let mut conn = Connection::open(index_path)?;
+        // Writers hold the lock across a flushed file write. Under heavy parallel load a
+        // waiter can lose several rounds in a row, so wait long rather than fail the call.
+        conn.busy_timeout(Duration::from_secs(30))?;
+        enable_wal(&conn)?;
+        // Several processes may open a new index at the same moment. Checking the version and
+        // (re)creating the tables under the write lock means exactly one of them builds the
+        // schema and the others find it finished.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version != SCHEMA_VERSION {
             // Written by another version of this crate (or empty). The index holds nothing
             // that is not in the files, so it is thrown away and rebuilt by the next sync.
-            drop_all_tables(&conn)?;
+            drop_all_tables(&tx)?;
+            tx.execute_batch(SCHEMA)?;
+            tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         }
-        conn.execute_batch(SCHEMA)?;
-        conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
+        tx.commit()?;
         Ok(VaultIndex {
             conn,
             root: root.to_path_buf(),
@@ -140,7 +174,8 @@ pub(crate) fn write_note(
             tx.execute(
                 "UPDATE notes SET path = ?2, stem_lc = ?3, title = ?4, title_lc = ?5,
                     permalink = ?6, note_type = ?7, mtime_ns = ?8, size = ?9, content_hash = ?10,
-                    frontmatter_json = ?11, body = ?12, warning = ?13, indexed_at = ?14
+                    frontmatter_json = ?11, body = ?12, warning = ?13, indexed_at = ?14,
+                    auto_permalink = ?15
                  WHERE id = ?1",
                 params![
                     id,
@@ -156,7 +191,8 @@ pub(crate) fn write_note(
                     note.frontmatter_json,
                     note.body,
                     warning,
-                    now
+                    now,
+                    generate_permalink(rel)
                 ],
             )?;
             tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [id])?;
@@ -167,8 +203,9 @@ pub(crate) fn write_note(
         None => {
             tx.execute(
                 "INSERT INTO notes (path, stem_lc, title, title_lc, permalink, note_type,
-                    mtime_ns, size, content_hash, frontmatter_json, body, warning, indexed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    mtime_ns, size, content_hash, frontmatter_json, body, warning, indexed_at,
+                    auto_permalink)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     rel,
                     stem_lc(rel),
@@ -182,7 +219,8 @@ pub(crate) fn write_note(
                     note.frontmatter_json,
                     note.body,
                     warning,
-                    now
+                    now,
+                    generate_permalink(rel)
                 ],
             )?;
             tx.last_insert_rowid()
@@ -231,7 +269,7 @@ pub(crate) fn move_note(
 ) -> Result<(), VaultError> {
     tx.execute(
         "UPDATE notes SET path = ?2, stem_lc = ?3, title = ?4, title_lc = ?5,
-            mtime_ns = ?6, size = ?7 WHERE id = ?1",
+            mtime_ns = ?6, size = ?7, auto_permalink = ?8 WHERE id = ?1",
         params![
             id,
             rel,
@@ -239,7 +277,8 @@ pub(crate) fn move_note(
             title,
             title.to_lowercase(),
             stamp.mtime_ns,
-            stamp.size
+            stamp.size,
+            generate_permalink(rel)
         ],
     )?;
     tx.execute(
