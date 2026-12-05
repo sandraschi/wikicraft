@@ -5,6 +5,11 @@ use crate::error::DocsError;
 use age::secrecy::{ExposeSecret, SecretString};
 use std::io::{Read, Write};
 
+/// Read a passphrase (for comparing and length checks in front ends).
+pub fn expose(s: &SecretString) -> &str {
+    s.expose_secret()
+}
+
 /// scrypt cost. `None` uses age's default (about 2 s on Goliath, measured in D0).
 /// Tests pass a low value so they stay fast.
 #[derive(Debug, Clone, Copy, Default)]

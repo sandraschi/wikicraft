@@ -1,0 +1,9 @@
+HAUSHALTSVERSICHERUNG - MOCK
+Polizzennummer: HV-4471-0093-MOCK
+Versicherungsnehmer: Joe Mocky
+Versicherungsbeginn: 01.04.2024
+Hauptfälligkeit: 01.04. jährlich
+Kündigungsfrist: 3 Monate vor Ablauf
+Jahresprämie: EUR 312,48
+Deckungssumme Glasbruch: EUR 1.500,00
+Gültig bis: 31.03.2027

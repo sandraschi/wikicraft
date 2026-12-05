@@ -9,6 +9,7 @@ use crate::layout::{
 };
 use crate::recovery::RecoverySheet;
 use crate::schema;
+use crate::text::{Extracted, TextSource};
 use age::secrecy::SecretString;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
@@ -542,6 +543,121 @@ impl DocSpace {
         self.audit("export (plaintext copy)", Some(id), true, "")?;
         self.save()?;
         Ok(target)
+    }
+
+    pub fn mime_of(&self, id: &str) -> Result<String, DocsError> {
+        self.conn
+            .query_row("SELECT mime FROM document WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or_else(|| DocsError::NotFound(format!("document {id}")))
+    }
+
+    /// Documents whose text has not been extracted yet (D2 queue).
+    pub fn needs_text(&mut self) -> Result<Vec<String>, DocsError> {
+        self.touch();
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM document WHERE text_source IS NULL ORDER BY rowid")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Store extracted text and page count, and update the search index.
+    pub fn apply_text(&mut self, id: &str, ex: &Extracted) -> Result<(), DocsError> {
+        self.touch();
+        let rowid: i64 = self
+            .conn
+            .query_row("SELECT rowid FROM document WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or_else(|| DocsError::NotFound(format!("document {id}")))?;
+        self.conn.execute(
+            "UPDATE document SET text = ?1, text_source = ?2, pages = ?3 WHERE id = ?4",
+            params![ex.text, ex.source.as_str(), ex.pages, id],
+        )?;
+        self.conn.execute(
+            "UPDATE document_fts SET text = ?1 WHERE rowid = ?2",
+            params![ex.text, rowid],
+        )?;
+        self.audit("text", Some(id), true, ex.source.as_str())?;
+        self.save()
+    }
+
+    /// The user's own text or correction; kept over later extraction.
+    pub fn set_text_manual(&mut self, id: &str, text: &str) -> Result<(), DocsError> {
+        let pages: Option<u32> = self
+            .conn
+            .query_row("SELECT pages FROM document WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .flatten();
+        self.apply_text(
+            id,
+            &Extracted {
+                text: text.to_string(),
+                source: TextSource::Manual,
+                pages: pages.unwrap_or(1),
+            },
+        )
+    }
+
+    /// Extract the text now, on this thread (the CLI; the app uses
+    /// [`crate::worker::TextWorker`]). Manual text is never replaced.
+    pub fn extract_text_now(&mut self, id: &str) -> Result<Extracted, DocsError> {
+        let (text, source) = self.text(id)?;
+        if source.as_deref() == Some(TextSource::Manual.as_str()) {
+            return Ok(Extracted {
+                text,
+                source: TextSource::Manual,
+                pages: 1,
+            });
+        }
+        let bytes = self.original(id)?;
+        let ex = crate::text::extract(&bytes, &self.mime_of(id)?)?;
+        self.apply_text(id, &ex)?;
+        Ok(ex)
+    }
+
+    /// The document's text and where it came from (`None` = not extracted yet).
+    pub fn text(&mut self, id: &str) -> Result<(String, Option<String>), DocsError> {
+        self.touch();
+        self.conn
+            .query_row(
+                "SELECT text, text_source FROM document WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| DocsError::NotFound(format!("document {id}")))
+    }
+
+    /// Move a document out of the Inbox (filed).
+    pub fn file(&mut self, id: &str) -> Result<(), DocsError> {
+        self.touch();
+        let n = self
+            .conn
+            .execute("UPDATE document SET inbox = 0 WHERE id = ?1", [id])?;
+        if n == 0 {
+            return Err(DocsError::NotFound(format!("document {id}")));
+        }
+        self.audit("filed", Some(id), true, "")?;
+        self.save()
+    }
+
+    /// Decrypt every blob and the database with this member's key. Use on a
+    /// space or on a copy of its folder (a backup) to prove it can be read.
+    pub fn verify(&mut self) -> Result<usize, DocsError> {
+        let mut n = 0;
+        for blob in self.blob_names()? {
+            keys::decrypt_with(&self.identity, &std::fs::read(self.blob_path(&blob))?)?;
+            n += 1;
+        }
+        keys::decrypt_with(&self.identity, &std::fs::read(self.root.join(DB_FILE))?)?;
+        Ok(n)
     }
 
     pub fn audit_log(&self) -> Result<Vec<AuditEntry>, DocsError> {

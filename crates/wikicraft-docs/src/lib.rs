@@ -7,8 +7,10 @@
 //! decrypted into memory on unlock and written back encrypted. Originals are
 //! never changed. A space is never publishable ([`is_document_space`]).
 //!
-//! D1 (this crate's first phase): space layout, members and keys, unlock and
-//! lock, recovery sheet, import, export and the audit log.
+//! D1: space layout, members and keys, unlock and lock, recovery sheet, import,
+//! export and the audit log. D2: text layer and OCR ([`text`], background
+//! [`worker`]), Inbox, verify, and the scanner workflow ([`scanner`], feature
+//! `scanner`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -16,8 +18,12 @@ pub mod error;
 pub mod keys;
 pub mod layout;
 pub mod recovery;
+#[cfg(feature = "scanner")]
+pub mod scanner;
 pub mod schema;
 pub mod space;
+pub mod text;
+pub mod worker;
 
 pub use age::secrecy::SecretString;
 pub use error::DocsError;
@@ -25,3 +31,5 @@ pub use keys::KdfCost;
 pub use layout::{is_document_space, Member, SpaceInfo};
 pub use recovery::RecoverySheet;
 pub use space::{AuditEntry, DocSpace, DocumentSummary, ImportOutcome, NewDocument};
+pub use text::{extract, ocr_available, Extracted, TextSource};
+pub use worker::{TextResult, TextWorker};

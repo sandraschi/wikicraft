@@ -1,6 +1,8 @@
 //! `wikicraft`: CLI and MCP stdio server in one binary.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod docs_cli;
+
 use clap::{Parser, Subcommand};
 use craft_biz::bus::Bus;
 use craft_biz::mcp::{serve_stdio, ToolHost};
@@ -130,6 +132,17 @@ enum Cmd {
         #[command(subcommand)]
         cmd: VaultCmd,
     },
+    /// Document spaces: encrypted scans and papers (Meldezettel, policies, invoices).
+    Docs {
+        /// Space folder. Default: $WIKICRAFT_DOCSPACE or %LOCALAPPDATA%\wikicraft\docspaces\default
+        #[arg(long)]
+        space: Option<PathBuf>,
+        /// Member id (needed when the space has several members).
+        #[arg(long)]
+        member: Option<String>,
+        #[command(subcommand)]
+        cmd: docs_cli::DocsCmd,
+    },
 }
 
 #[derive(Subcommand)]
@@ -233,6 +246,10 @@ fn default_db() -> PathBuf {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Document spaces need no wiki database and never go through the bus.
+    if let Some(Cmd::Docs { space, member, cmd }) = cli.cmd {
+        return docs_cli::run(cmd, space, member, cli.json);
+    }
     wikicraft_core::vault_tools::set_adn_aliases(cli.adn_aliases);
     let db_path = cli.db.unwrap_or_else(default_db);
 
@@ -305,7 +322,11 @@ fn main() -> ExitCode {
         cmd => {
             let mut ctx = ctx;
             let cmd_target = match cmd {
-                Cmd::Mcp | Cmd::Serve { .. } | Cmd::Watch { .. } | Cmd::Tools { .. } => {
+                Cmd::Mcp
+                | Cmd::Serve { .. }
+                | Cmd::Watch { .. }
+                | Cmd::Tools { .. }
+                | Cmd::Docs { .. } => {
                     unreachable!()
                 }
                 Cmd::Status => Command::Status,

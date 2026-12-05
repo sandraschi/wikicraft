@@ -1,0 +1,568 @@
+//! `wikicraft-mcp docs ...`: document spaces from the command line (Tier 7 D2).
+//! Talks to `wikicraft-docs` directly; agent (MCP) access is a separate,
+//! opt-in step (D5). Passphrases are typed without echo, or taken from
+//! `WIKICRAFT_DOCS_PASSPHRASE` for scripts.
+
+use clap::Subcommand;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use wikicraft_docs::{DocSpace, DocsError, KdfCost, NewDocument, SecretString};
+
+#[derive(Subcommand)]
+pub enum DocsCmd {
+    /// Create a document space. Writes the recovery sheet (HTML) to --recovery-out.
+    Create {
+        /// Name shown in the app, e.g. "Haushalt".
+        name: String,
+        /// Your name as a member of the space.
+        #[arg(long)]
+        member: String,
+        /// Where to write the printable recovery sheet. Print it, then delete the file.
+        #[arg(long)]
+        recovery_out: PathBuf,
+    },
+    /// Confirm that the recovery sheet was printed or stored. Required before adding documents.
+    ConfirmRecovery,
+    /// Add a member (household or staff). Writes their recovery sheet to --recovery-out.
+    AddMember {
+        name: String,
+        #[arg(long)]
+        recovery_out: PathBuf,
+    },
+    /// Import files (copied in and encrypted; the files themselves are not changed).
+    Import {
+        files: Vec<PathBuf>,
+        #[arg(long)]
+        title: Option<String>,
+        /// Document type, e.g. Meldezettel, Polizze, Rechnung.
+        #[arg(long = "type")]
+        doc_type: Option<String>,
+        #[arg(long)]
+        issuer: Option<String>,
+        #[arg(long)]
+        owner: Option<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
+        /// Skip text extraction and OCR for now (run `docs text` later).
+        #[arg(long)]
+        no_text: bool,
+    },
+    /// List documents (newest first).
+    List {
+        /// Only documents still in the Inbox.
+        #[arg(long)]
+        inbox: bool,
+    },
+    /// Full-text search (title, issuer, notes, tags, OCR text; umlauts optional).
+    Search { query: String },
+    /// Show one document's details and text.
+    Show { id: String },
+    /// Extract text (PDF text layer or OCR) for one document, or for all that lack it.
+    Text { id: Option<String> },
+    /// Move a document out of the Inbox.
+    File { id: String },
+    /// Write a readable copy into a folder (audited).
+    Export { id: String, dest: PathBuf },
+    /// Decrypt every file of the space (or of a backup copy) to prove it is readable.
+    Verify,
+    /// Show the audit log.
+    Audit,
+    /// List scanners.
+    Scanners,
+    /// Prescan the flatbed at 75 dpi and report where the paper is (nothing is saved).
+    Prescan {
+        /// Scanner number from `docs scanners` (default 1).
+        #[arg(long, default_value_t = 1)]
+        scanner: usize,
+    },
+    /// Scan into the space: --area a4|a5|letter|id|receipt|auto|x,y,w,h (mm).
+    Scan {
+        #[arg(long, default_value_t = 1)]
+        scanner: usize,
+        #[arg(long, default_value_t = 300)]
+        dpi: u32,
+        #[arg(long)]
+        color: bool,
+        #[arg(long)]
+        area: Option<String>,
+        /// Use the document feeder (all pages at once).
+        #[arg(long)]
+        feeder: bool,
+        #[arg(long)]
+        duplex: bool,
+        /// Flatbed pages to scan into one document (asks before each page).
+        #[arg(long, default_value_t = 1)]
+        pages: usize,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long = "type")]
+        doc_type: Option<String>,
+    },
+}
+
+/// Default space folder: $WIKICRAFT_DOCSPACE or %LOCALAPPDATA%\wikicraft\docspaces\default.
+pub fn default_space() -> PathBuf {
+    if let Some(p) = std::env::var_os("WIKICRAFT_DOCSPACE") {
+        return PathBuf::from(p);
+    }
+    std::env::var("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("wikicraft")
+        .join("docspaces")
+        .join("default")
+}
+
+fn passphrase(prompt: &str) -> Result<SecretString, String> {
+    if let Ok(p) = std::env::var("WIKICRAFT_DOCS_PASSPHRASE") {
+        return Ok(SecretString::from(p));
+    }
+    rpassword::prompt_password(prompt)
+        .map(SecretString::from)
+        .map_err(|e| format!("could not read the passphrase: {e}"))
+}
+
+fn new_passphrase() -> Result<SecretString, String> {
+    use wikicraft_docs::keys::expose;
+    let a = passphrase("New passphrase: ")?;
+    if std::env::var("WIKICRAFT_DOCS_PASSPHRASE").is_err() {
+        let b = passphrase("Repeat it: ")?;
+        if expose(&a) != expose(&b) {
+            return Err("the passphrases differ".into());
+        }
+    }
+    if expose(&a).chars().count() < 8 {
+        return Err("use at least 8 characters".into());
+    }
+    Ok(a)
+}
+
+fn unlock(root: &Path, member: Option<&str>) -> Result<DocSpace, String> {
+    let info = wikicraft_docs::SpaceInfo::load(root).map_err(|e| e.to_string())?;
+    let member = match member {
+        Some(m) => m.to_string(),
+        None if info.members.len() == 1 => info.members[0].id.clone(),
+        None => {
+            let ids: Vec<&str> = info.members.iter().map(|m| m.id.as_str()).collect();
+            return Err(format!(
+                "several members ({}); pass --member",
+                ids.join(", ")
+            ));
+        }
+    };
+    let p = passphrase(&format!("Passphrase for {} ({member}): ", info.name))?;
+    DocSpace::unlock(root, &member, &p).map_err(|e| e.to_string())
+}
+
+fn write_sheet(path: &Path, sheet: &wikicraft_docs::RecoverySheet) -> Result<(), String> {
+    let html = sheet.to_html().map_err(|e| e.to_string())?;
+    std::fs::write(path, html).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn err(e: DocsError) -> String {
+    e.to_string()
+}
+
+pub fn run(
+    cmd: DocsCmd,
+    space: Option<PathBuf>,
+    member: Option<String>,
+    as_json: bool,
+) -> ExitCode {
+    let root = space.unwrap_or_else(default_space);
+    match run_inner(cmd, &root, member.as_deref()) {
+        Ok(v) => {
+            if as_json {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+            } else {
+                print_human(&v);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("docs: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn print_human(v: &Value) {
+    match v {
+        Value::Object(m) if m.contains_key("message") => {
+            if let Some(s) = m.get("message").and_then(Value::as_str) {
+                println!("{s}");
+            }
+            for (k, val) in m.iter().filter(|(k, _)| k.as_str() != "message") {
+                match val {
+                    Value::String(s) => println!("  {k}: {s}"),
+                    Value::Array(a) => {
+                        println!("  {k}:");
+                        for item in a {
+                            println!("    {}", one_line(item));
+                        }
+                    }
+                    other => println!("  {k}: {other}"),
+                }
+            }
+        }
+        other => println!(
+            "{}",
+            serde_json::to_string_pretty(other).unwrap_or_default()
+        ),
+    }
+}
+
+fn one_line(v: &Value) -> String {
+    match v {
+        Value::Object(m) => m
+            .iter()
+            .map(|(k, x)| match x {
+                Value::String(s) => format!("{k}={s}"),
+                other => format!("{k}={other}"),
+            })
+            .collect::<Vec<_>>()
+            .join("  "),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, String> {
+    match cmd {
+        DocsCmd::Create {
+            name,
+            member,
+            recovery_out,
+        } => {
+            let p = new_passphrase()?;
+            let (space, sheet) =
+                DocSpace::create(root, &name, &member, &p, KdfCost::default()).map_err(err)?;
+            write_sheet(&recovery_out, &sheet)?;
+            space.lock().map_err(err)?;
+            Ok(json!({
+                "message": "Space created. Print the recovery sheet, keep it with your papers, delete the file, then run `docs confirm-recovery`.",
+                "space": root.display().to_string(),
+                "recovery_sheet": recovery_out.display().to_string(),
+            }))
+        }
+        DocsCmd::ConfirmRecovery => {
+            let mut s = unlock(root, member)?;
+            s.confirm_recovery().map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({"message": "Recovery sheet confirmed. The space accepts documents now."}))
+        }
+        DocsCmd::AddMember { name, recovery_out } => {
+            let mut s = unlock(root, member)?;
+            eprintln!("Passphrase for the new member {name}:");
+            let p = new_passphrase()?;
+            let sheet = s.add_member(&name, &p, KdfCost::default()).map_err(err)?;
+            write_sheet(&recovery_out, &sheet)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": "Member added; every document was re-encrypted for them.",
+                "recovery_sheet": recovery_out.display().to_string(),
+            }))
+        }
+        DocsCmd::Import {
+            files,
+            title,
+            doc_type,
+            issuer,
+            owner,
+            tags,
+            no_text,
+        } => {
+            if files.is_empty() {
+                return Err("no files given".into());
+            }
+            let mut s = unlock(root, member)?;
+            let mut out = Vec::new();
+            for f in &files {
+                let meta = NewDocument {
+                    title: title.clone().unwrap_or_default(),
+                    doc_type: doc_type.clone(),
+                    owner: owner.clone(),
+                    issuer: issuer.clone(),
+                    tags: tags.clone(),
+                    ..NewDocument::default()
+                };
+                let r = s.import_file(f, &meta).map_err(err)?;
+                let text = if no_text {
+                    "skipped".to_string()
+                } else {
+                    s.extract_text_now(&r.id)
+                        .map(|ex| {
+                            format!("{} ({} chars)", ex.source.as_str(), ex.text.chars().count())
+                        })
+                        .unwrap_or_else(|e| format!("failed: {e}"))
+                };
+                out.push(json!({
+                    "id": r.id,
+                    "file": f.display().to_string(),
+                    "duplicate_of": r.duplicate_of,
+                    "text": text,
+                }));
+            }
+            s.lock().map_err(err)?;
+            Ok(
+                json!({"message": format!("Imported {} file(s) into the Inbox.", out.len()), "documents": out}),
+            )
+        }
+        DocsCmd::List { inbox } => {
+            let mut s = unlock(root, member)?;
+            let docs: Vec<Value> = s
+                .list()
+                .map_err(err)?
+                .into_iter()
+                .filter(|d| !inbox || d.inbox)
+                .map(|d| {
+                    json!({
+                        "id": d.id, "title": d.title, "type": d.doc_type, "issuer": d.issuer,
+                        "added": d.added_at, "inbox": d.inbox, "file": d.file_name,
+                    })
+                })
+                .collect();
+            s.lock().map_err(err)?;
+            Ok(json!({"message": format!("{} document(s)", docs.len()), "documents": docs}))
+        }
+        DocsCmd::Search { query } => {
+            let mut s = unlock(root, member)?;
+            let ids = s.search(&query).map_err(err)?;
+            let all = s.list().map_err(err)?;
+            let hits: Vec<Value> = ids
+                .iter()
+                .filter_map(|id| all.iter().find(|d| &d.id == id))
+                .map(|d| json!({"id": d.id, "title": d.title, "type": d.doc_type}))
+                .collect();
+            s.lock().map_err(err)?;
+            Ok(json!({"message": format!("{} hit(s) for {query:?}", hits.len()), "hits": hits}))
+        }
+        DocsCmd::Show { id } => {
+            let mut s = unlock(root, member)?;
+            let d = s
+                .list()
+                .map_err(err)?
+                .into_iter()
+                .find(|d| d.id == id)
+                .ok_or_else(|| format!("no document {id}"))?;
+            let (text, source) = s.text(&id).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": d.title,
+                "id": d.id, "type": d.doc_type, "issuer": d.issuer, "owner": d.owner,
+                "file": d.file_name, "mime": d.mime, "size": d.size, "inbox": d.inbox,
+                "text_source": source, "text": text,
+            }))
+        }
+        DocsCmd::Text { id } => {
+            let mut s = unlock(root, member)?;
+            let ids = match id {
+                Some(i) => vec![i],
+                None => s.needs_text().map_err(err)?,
+            };
+            let mut out = Vec::new();
+            for i in ids {
+                let r = s.extract_text_now(&i);
+                out.push(match r {
+                    Ok(ex) => json!({"id": i, "source": ex.source.as_str(), "chars": ex.text.chars().count()}),
+                    Err(e) => json!({"id": i, "error": e.to_string()}),
+                });
+            }
+            s.lock().map_err(err)?;
+            Ok(
+                json!({"message": format!("Text extracted for {} document(s).", out.len()), "documents": out}),
+            )
+        }
+        DocsCmd::File { id } => {
+            let mut s = unlock(root, member)?;
+            s.file(&id).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({"message": "Filed (out of the Inbox)."}))
+        }
+        DocsCmd::Export { id, dest } => {
+            let mut s = unlock(root, member)?;
+            let p = s.export(&id, &dest).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": "Exported a READABLE copy. Delete it when you no longer need it.",
+                "file": p.display().to_string(),
+            }))
+        }
+        DocsCmd::Verify => {
+            let mut s = unlock(root, member)?;
+            let n = s.verify().map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(
+                json!({"message": format!("All {n} document file(s) and the database decrypt correctly.")}),
+            )
+        }
+        DocsCmd::Audit => {
+            let s = unlock(root, member)?;
+            let log: Vec<Value> = s
+                .audit_log()
+                .map_err(err)?
+                .into_iter()
+                .map(|e| json!({"at": e.at, "who": e.actor, "action": e.action, "doc": e.doc_id, "granted": e.granted}))
+                .collect();
+            s.lock().map_err(err)?;
+            Ok(json!({"message": format!("{} audit entries", log.len()), "entries": log}))
+        }
+        DocsCmd::Scanners => scanners(),
+        DocsCmd::Prescan { scanner } => prescan(scanner),
+        DocsCmd::Scan {
+            scanner,
+            dpi,
+            color,
+            area,
+            feeder,
+            duplex,
+            pages,
+            title,
+            doc_type,
+        } => scan_into(
+            root,
+            member,
+            ScanArgs {
+                scanner,
+                dpi,
+                color,
+                area,
+                feeder,
+                duplex,
+                pages,
+                title,
+                doc_type,
+            },
+        ),
+    }
+}
+
+struct ScanArgs {
+    scanner: usize,
+    dpi: u32,
+    color: bool,
+    area: Option<String>,
+    feeder: bool,
+    duplex: bool,
+    pages: usize,
+    title: Option<String>,
+    doc_type: Option<String>,
+}
+
+use wikicraft_docs::scanner;
+
+fn pick_scanner(n: usize) -> Result<scanner::ScannerInfo, String> {
+    let list = scanner::list().map_err(err)?;
+    if list.is_empty() {
+        return Err("no scanner found (is it switched on and connected?)".into());
+    }
+    list.into_iter()
+        .nth(n.saturating_sub(1))
+        .ok_or_else(|| format!("there is no scanner {n}; see `docs scanners`"))
+}
+
+fn scanners() -> Result<Value, String> {
+    let list = scanner::list().map_err(err)?;
+    let items: Vec<Value> = list
+        .iter()
+        .enumerate()
+        .map(|(i, s)| json!({"no": i + 1, "name": s.name, "flatbed": s.flatbed, "feeder": s.feeder, "duplex": s.duplex}))
+        .collect();
+    Ok(json!({"message": format!("{} scanner(s)", items.len()), "scanners": items}))
+}
+
+fn prescan(n: usize) -> Result<Value, String> {
+    let s = pick_scanner(n)?;
+    eprintln!(
+        "Prescanning on {} at {} dpi ...",
+        s.name,
+        scanner::PRESCAN_DPI
+    );
+    let img = scanner::prescan(&s.id).map_err(err)?;
+    let gray = img.into_luma8();
+    let mm = |px: u32| px as f32 / scanner::PRESCAN_DPI as f32 * 25.4;
+    let bed = format!("{:.0} x {:.0} mm", mm(gray.width()), mm(gray.height()));
+    match scanner::content_area(&gray, scanner::PRESCAN_DPI) {
+        Some(a) => Ok(json!({
+            "message": "Paper found. Scan it with the area below (or use --area auto).",
+            "bed": bed,
+            "area": format!("{:.0},{:.0},{:.0},{:.0}", a.x, a.y, a.w, a.h),
+        })),
+        None => Ok(json!({"message": "The glass looks empty.", "bed": bed})),
+    }
+}
+
+fn scan_into(root: &Path, member: Option<&str>, a: ScanArgs) -> Result<Value, String> {
+    let dev = pick_scanner(a.scanner)?;
+    // Unlock first, so a wrong passphrase fails before the scanner moves.
+    let mut space = unlock(root, member)?;
+    let area = match a.area.as_deref() {
+        None => None,
+        Some("auto") => {
+            eprintln!("Prescanning to find the paper ...");
+            let pre = scanner::prescan(&dev.id).map_err(err)?.into_luma8();
+            scanner::content_area(&pre, scanner::PRESCAN_DPI)
+        }
+        Some(s) => Some(scanner::AreaMm::parse(s).ok_or_else(|| format!("unknown area {s:?}"))?),
+    };
+    let mut req = scanner::ScanRequest::new(&dev.id);
+    req.dpi = a.dpi;
+    req.color = a.color;
+    req.feeder = a.feeder;
+    req.duplex = a.duplex;
+    req.area = area;
+    let rounds = if a.feeder { 1 } else { a.pages.max(1) };
+    let mut pages = Vec::new();
+    let mut warning = None;
+    for i in 0..rounds {
+        if i > 0 {
+            eprintln!(
+                "Put page {} on the glass and press Enter (or type q and Enter to stop).",
+                i + 1
+            );
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            if line.trim().eq_ignore_ascii_case("q") {
+                break;
+            }
+        }
+        eprintln!("Scanning page {} at {} dpi ...", i + 1, a.dpi);
+        let r = scanner::scan(&req).map_err(err)?;
+        pages.extend(r.pages);
+        if r.error.is_some() {
+            warning = r.error;
+            break;
+        }
+    }
+    let stem = format!("scan-{}", chrono_stamp());
+    let (name, bytes) = scanner::to_document(&pages, a.dpi, &stem).map_err(err)?;
+    let meta = NewDocument {
+        title: a.title.unwrap_or_default(),
+        doc_type: a.doc_type,
+        ..NewDocument::default()
+    };
+    let r = space.import_bytes(&name, &bytes, &meta).map_err(err)?;
+    drop(bytes);
+    let text = space
+        .extract_text_now(&r.id)
+        .map(|ex| format!("{} ({} chars)", ex.source.as_str(), ex.text.chars().count()))
+        .unwrap_or_else(|e| format!("failed: {e}"));
+    space.lock().map_err(err)?;
+    Ok(json!({
+        "message": format!("Scanned {} page(s) into the Inbox (nothing readable was written to disk).", pages.len()),
+        "id": r.id,
+        "file": name,
+        "area": area.map(|a| format!("{:.0},{:.0},{:.0},{:.0} mm", a.x, a.y, a.w, a.h)),
+        "text": text,
+        "warning": warning,
+    }))
+}
+
+fn chrono_stamp() -> String {
+    // Local time is not needed; a sortable UTC stamp names the file.
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_default()
+}

@@ -1,0 +1,3 @@
+# Tesseract models the tesseract-rs build downloads (wikicraft-docs, feature ocr).
+[env]
+TESSERACT_RS_TESSDATA_LANGUAGES = "deu,eng"

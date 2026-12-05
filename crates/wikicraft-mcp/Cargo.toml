@@ -17,6 +17,8 @@ serde_json.workspace = true
 wikicraft-core = { path = "../wikicraft-core" }
 wikicraft-store = { path = "../wikicraft-store" }
 wikicraft-vault = { path = "../wikicraft-vault" }
+wikicraft-docs = { path = "../wikicraft-docs" }
+rpassword = "7.5"
 
 [dev-dependencies]
 tempfile = "3.27.0"

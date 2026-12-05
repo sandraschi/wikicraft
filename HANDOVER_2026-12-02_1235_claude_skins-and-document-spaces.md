@@ -105,3 +105,20 @@ crates.io before writing anything an existing crate does, git and gh done by the
   and audit.
 - Next: D2 (intake, Inbox, PDF text layer via `lopdf`, OCR via `tesseract-rs` in a background
   worker, CLI `wikicraft-mcp docs ...`). The real-scan OCR check from D0 is still open.
+
+## Update 2026-12-05 17:00: D2 and scanner CLI (Claude)
+
+- `wikicraft-docs`: `text.rs` (layer or OCR), `worker.rs` (`TextWorker`), `scanner.rs` (feature
+  `scanner`, `pagescan`: `list`, `prescan`, `scan`, `content_area`, `crop_mm`, `AreaMm` presets,
+  `to_document`), store methods for text, Inbox and verify. Features `ocr` and `scanner` are on by
+  default. Fixtures in `tests/fixtures` are MOCK. 9 new tests in `tests/text.rs`.
+- `wikicraft-mcp docs ...` in `crates/wikicraft-mcp/src/docs_cli.rs`, handled before the wiki
+  database opens; passphrase via `rpassword` or `WIKICRAFT_DOCS_PASSPHRASE`. Default space
+  `%LOCALAPPDATA%\wikicraft\docspaces\default` (or `--space`, `WIKICRAFT_DOCSPACE`).
+- Hardware: CanoScan LiDE 400 (USB) works through `pagescan` (WIA). `pagescan` upstream had not
+  tested a USB scanner; worth a short report to them (Sandra's call).
+- Tesseract models: found via `WIKICRAFT_TESSDATA`, `TESSDATA_PREFIX`, `tessdata` beside the exe,
+  then the `tesseract-rs` cache (`%APPDATA%\tesseract-rs\tessdata`). Release packaging (D7) must
+  ship `deu`/`eng` or use `embed-tessdata`.
+- Next: D3 (types, retention rules, dates, Due board data, filing suggestions), then D4 (app UI
+  including the scan dialog). The real-scan OCR accuracy check from D0 is still open.

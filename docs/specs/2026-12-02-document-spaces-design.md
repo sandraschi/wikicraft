@@ -245,3 +245,41 @@ Results: `2026-12-03-document-spaces-d0-results.md`. These override the matching
 - Skins (section 9.1): the engine was already in `craft-biz-ui` (`skins.rs`). WikiCraft keeps the
   suite theme as default and opts in; `SkinPalette::tokens()` and the Archive Paper pair were
   added there on 2026-12-03.
+
+## 12. Scanner workflow (added 2026-12-05)
+
+Sandra asked for a real scanner workflow on Windows: scanner detection, prescan, choosing the
+scan area. Until now the design only took files that already existed (import, drag and drop, a
+watched scanner output folder).
+
+Facts (checked 2026-12-05):
+
+- `pagescan` 0.1.0 (MIT, released 2026-12-02) drives scanners through WIA 2.0 with a WIA 1.0
+  fallback on Windows (also ImageCaptureCore on macOS, SANE on Linux): list scanners and their
+  sources (flatbed, feeder, duplex), scan at 50 to 1200 dpi in colour or grey, pages returned as
+  images in memory, cancel, in-memory JPEG and image-PDF output. It has no preview call and no
+  scan-area option. Hardware-tested upstream on one HP network MFP only.
+- On Goliath it lists the **CanoScan LiDE 400** (USB, flatbed) and scanned the full bed
+  (21.6 x 29.7 cm) at 75 dpi grey in 31 s (first scan; later scans to be measured). Upstream had
+  not tested a USB scanner before.
+- Alternatives if more WIA control is needed: `printscan-windows` (WIA 2.0 backend, MIT OR
+  Apache-2.0), `escl` (network scanners over eSCL directly).
+
+Workflow:
+
+1. **Scanner list**: `pagescan::list_scanners()` on a worker thread (it can block), shown with
+   their sources. Remember the last scanner and settings.
+2. **Prescan**: a 75 dpi grey scan of the whole bed, shown in the scan dialog.
+3. **Area**: drag a rectangle on the prescan, or pick a preset (A4, A5, Letter, ID card,
+   receipt width, auto: detect the paper edge on the prescan, P1). The area is kept in
+   millimetres.
+4. **Final scan**: chosen dpi (default 300), grey or colour, flatbed or feeder (duplex if
+   offered). The whole bed is scanned and cropped to the area in software, because `pagescan`
+   has no hardware area; at 300 dpi this costs some scan time, not quality.
+5. **More pages**: "Add page" repeats 4 on the flatbed; a feeder delivers all pages at once.
+6. **Into the space**: one page becomes a PNG, several become one PDF, built in memory and
+   imported with `import_bytes` straight into the encrypted Inbox. No plaintext scan file is ever
+   written, unlike a scanner app's output folder. OCR follows in the background.
+
+Scanning is behind the cargo feature `scanner` so builds without scanner support stay possible.
+Errors from the driver (feeder empty, jam, timeout) keep the pages already scanned.
