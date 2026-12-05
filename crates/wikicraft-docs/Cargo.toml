@@ -1,0 +1,23 @@
+[package]
+name = "wikicraft-docs"
+description = "Document spaces for WikiCraft: encrypted storage for scanned and digital papers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+age = "0.13"
+blake3 = "1.8.9"
+chrono.workspace = true
+getrandom = "0.3"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+rusqlite.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml = "1.2.3"
+uuid.workspace = true
+
+[dev-dependencies]
+age = "0.13"
+tempfile = "3.27.0"

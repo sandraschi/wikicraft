@@ -1,0 +1,563 @@
+//! An unlocked document space: the decrypted database in memory, the member's
+//! key, and the operations on documents. Nothing in plaintext is written to
+//! disk except by an explicit [`DocSpace::export`].
+
+use crate::error::DocsError;
+use crate::keys::{self, KdfCost};
+use crate::layout::{
+    member_id, write_atomic, Member, SpaceInfo, BLOB_DIR, DB_FILE, IDENTITY_DIR, KIND,
+};
+use crate::recovery::RecoverySheet;
+use crate::schema;
+use age::secrecy::SecretString;
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Metadata given when a document is added. Everything else is filled later.
+#[derive(Debug, Clone, Default)]
+pub struct NewDocument {
+    pub title: String,
+    pub doc_type: Option<String>,
+    pub owner: Option<String>,
+    pub issuer: Option<String>,
+    pub doc_date: Option<String>,
+    pub notes: String,
+    pub tags: Vec<String>,
+}
+
+impl NewDocument {
+    pub fn titled(title: &str) -> Self {
+        Self {
+            title: title.to_string(),
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportOutcome {
+    pub id: String,
+    /// Set when the same bytes are already in the space (keyed hash match).
+    pub duplicate_of: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentSummary {
+    pub id: String,
+    pub title: String,
+    pub doc_type: Option<String>,
+    pub owner: Option<String>,
+    pub issuer: Option<String>,
+    pub added_at: String,
+    pub file_name: String,
+    pub mime: String,
+    pub size: u64,
+    pub inbox: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditEntry {
+    pub at: String,
+    pub actor: String,
+    pub action: String,
+    pub doc_id: Option<String>,
+    pub granted: bool,
+    pub detail: String,
+}
+
+pub struct DocSpace {
+    root: PathBuf,
+    info: SpaceInfo,
+    member: String,
+    identity: age::pq::Identity,
+    recipients: Vec<age::pq::Recipient>,
+    conn: Connection,
+    last_activity: Instant,
+}
+
+impl std::fmt::Debug for DocSpace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DocSpace")
+            .field("root", &self.root)
+            .field("name", &self.info.name)
+            .field("member", &self.member)
+            .finish_non_exhaustive()
+    }
+}
+
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+fn random_bytes<const N: usize>() -> Result<[u8; N], DocsError> {
+    let mut b = [0u8; N];
+    getrandom::fill(&mut b).map_err(|e| DocsError::Encrypt(format!("random: {e}")))?;
+    Ok(b)
+}
+
+fn mime_for(name: &str) -> &'static str {
+    let lower = name.to_lowercase();
+    let ext = lower.rsplit('.').next().unwrap_or("");
+    match ext {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "tif" | "tiff" => "image/tiff",
+        "webp" => "image/webp",
+        "txt" => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
+fn recipients_of(info: &SpaceInfo) -> Result<Vec<age::pq::Recipient>, DocsError> {
+    info.members
+        .iter()
+        .map(|m| keys::parse_recipient(&m.recipient))
+        .collect()
+}
+
+/// Settings every in-memory connection gets: no temp files on disk.
+fn harden(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA foreign_keys = ON;")
+}
+
+impl DocSpace {
+    /// Create a new space in `root` (created if missing, must not already be a
+    /// space) with one member. Returns the unlocked space and the member's
+    /// recovery sheet. The space accepts documents only after
+    /// [`DocSpace::confirm_recovery`].
+    pub fn create(
+        root: &Path,
+        name: &str,
+        member_name: &str,
+        passphrase: &SecretString,
+        cost: KdfCost,
+    ) -> Result<(DocSpace, RecoverySheet), DocsError> {
+        if root.join(crate::layout::SPACE_FILE).exists() {
+            return Err(DocsError::Exists(root.to_path_buf()));
+        }
+        std::fs::create_dir_all(root.join(BLOB_DIR))?;
+        std::fs::create_dir_all(root.join(IDENTITY_DIR))?;
+
+        let identity = age::pq::Identity::generate();
+        let id = member_id(member_name);
+        write_atomic(
+            &root.join(IDENTITY_DIR).join(format!("{id}.age")),
+            &keys::wrap_identity(&identity, passphrase, cost)?,
+        )?;
+        let info = SpaceInfo {
+            kind: KIND.to_string(),
+            name: name.to_string(),
+            schema: schema::SCHEMA_VERSION,
+            created: now(),
+            recovery_confirmed: false,
+            members: vec![Member {
+                id: id.clone(),
+                display_name: member_name.to_string(),
+                recipient: identity.to_public().to_string(),
+            }],
+        };
+        let conn = Connection::open_in_memory()?;
+        harden(&conn)?;
+        schema::create(&conn)?;
+        conn.execute(
+            "INSERT INTO meta(key, value) VALUES ('hash_key', ?1)",
+            [random_bytes::<32>()?.to_vec()],
+        )?;
+        let recipients = recipients_of(&info)?;
+        let sheet = RecoverySheet::new(name, member_name, identity.to_string());
+        let mut space = DocSpace {
+            root: root.to_path_buf(),
+            info,
+            member: id,
+            identity,
+            recipients,
+            conn,
+            last_activity: Instant::now(),
+        };
+        space.audit("create space", None, true, "")?;
+        space.save()?;
+        space.info.save(root)?;
+        Ok((space, sheet))
+    }
+
+    /// Unlock with a member's passphrase.
+    pub fn unlock(
+        root: &Path,
+        member: &str,
+        passphrase: &SecretString,
+    ) -> Result<DocSpace, DocsError> {
+        let info = SpaceInfo::load(root)?;
+        let m = info
+            .member(member)
+            .ok_or_else(|| DocsError::NotFound(format!("member {member}")))?
+            .clone();
+        let wrapped = std::fs::read(root.join(IDENTITY_DIR).join(format!("{}.age", m.id)))?;
+        let identity = keys::unwrap_identity(&wrapped, passphrase)?;
+        if identity.to_public().to_string() != m.recipient {
+            return Err(DocsError::Decrypt);
+        }
+        Self::open_with(root, info, m.id, identity)
+    }
+
+    /// Unlock with the key from a recovery sheet (when a passphrase is lost).
+    /// Follow with [`DocSpace::set_passphrase`].
+    pub fn unlock_with_recovery(root: &Path, identity_text: &str) -> Result<DocSpace, DocsError> {
+        let info = SpaceInfo::load(root)?;
+        let identity = keys::parse_identity(identity_text)?;
+        let public = identity.to_public().to_string();
+        let m = info
+            .members
+            .iter()
+            .find(|m| m.recipient == public)
+            .ok_or(DocsError::WrongRecoveryKey)?
+            .id
+            .clone();
+        let mut space = Self::open_with(root, info, m, identity)?;
+        space.audit("unlock with recovery key", None, true, "")?;
+        space.save()?;
+        Ok(space)
+    }
+
+    fn open_with(
+        root: &Path,
+        info: SpaceInfo,
+        member: String,
+        identity: age::pq::Identity,
+    ) -> Result<DocSpace, DocsError> {
+        let data = std::fs::read(root.join(DB_FILE))?;
+        let plain = keys::decrypt_with(&identity, &data)?;
+        let mut conn = Connection::open_in_memory()?;
+        conn.deserialize_read_exact("main", &plain[..], plain.len(), false)?;
+        harden(&conn)?;
+        let recipients = recipients_of(&info)?;
+        Ok(DocSpace {
+            root: root.to_path_buf(),
+            info,
+            member,
+            identity,
+            recipients,
+            conn,
+            last_activity: Instant::now(),
+        })
+    }
+
+    pub fn info(&self) -> &SpaceInfo {
+        &self.info
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn member(&self) -> &str {
+        &self.member
+    }
+
+    /// Time since the last operation; the app locks after its idle limit.
+    pub fn idle_for(&self) -> Duration {
+        self.last_activity.elapsed()
+    }
+
+    fn touch(&mut self) {
+        self.last_activity = Instant::now();
+    }
+
+    /// Encrypt the database to every member and replace `db.age` atomically.
+    pub fn save(&mut self) -> Result<(), DocsError> {
+        let image = self.conn.serialize("main")?.to_vec();
+        let ct = keys::encrypt_to(&self.recipients, &image)?;
+        write_atomic(&self.root.join(DB_FILE), &ct)
+    }
+
+    /// Save and drop the decrypted state.
+    pub fn lock(mut self) -> Result<(), DocsError> {
+        self.save()
+    }
+
+    /// Record that the recovery sheet was printed or stored safely.
+    pub fn confirm_recovery(&mut self) -> Result<(), DocsError> {
+        self.info.recovery_confirmed = true;
+        self.info.save(&self.root)?;
+        self.audit("recovery sheet confirmed", None, true, "")?;
+        self.save()
+    }
+
+    /// Re-wrap this member's key under a new passphrase.
+    pub fn set_passphrase(
+        &mut self,
+        passphrase: &SecretString,
+        cost: KdfCost,
+    ) -> Result<(), DocsError> {
+        write_atomic(
+            &self
+                .root
+                .join(IDENTITY_DIR)
+                .join(format!("{}.age", self.member)),
+            &keys::wrap_identity(&self.identity, passphrase, cost)?,
+        )?;
+        self.audit("passphrase changed", None, true, "")?;
+        self.save()
+    }
+
+    /// Add a member (a household member or a staff member). Every document and
+    /// the database are re-encrypted to the larger member list. Returns the new
+    /// member's recovery sheet.
+    pub fn add_member(
+        &mut self,
+        member_name: &str,
+        passphrase: &SecretString,
+        cost: KdfCost,
+    ) -> Result<RecoverySheet, DocsError> {
+        let base = member_id(member_name);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.info.member(&id).is_some() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        let identity = age::pq::Identity::generate();
+        write_atomic(
+            &self.root.join(IDENTITY_DIR).join(format!("{id}.age")),
+            &keys::wrap_identity(&identity, passphrase, cost)?,
+        )?;
+        self.info.members.push(Member {
+            id: id.clone(),
+            display_name: member_name.to_string(),
+            recipient: identity.to_public().to_string(),
+        });
+        self.recipients = recipients_of(&self.info)?;
+        for blob in self.blob_names()? {
+            let path = self.blob_path(&blob);
+            let plain = keys::decrypt_with(&self.identity, &std::fs::read(&path)?)?;
+            write_atomic(&path, &keys::encrypt_to(&self.recipients, &plain)?)?;
+        }
+        self.info.save(&self.root)?;
+        self.audit("member added", None, true, &id)?;
+        self.save()?;
+        Ok(RecoverySheet::new(
+            &self.info.name,
+            member_name,
+            identity.to_string(),
+        ))
+    }
+
+    fn blob_names(&self) -> Result<Vec<String>, DocsError> {
+        let mut stmt = self.conn.prepare("SELECT blob FROM document")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    fn blob_path(&self, blob: &str) -> PathBuf {
+        self.root.join(BLOB_DIR).join(format!("{blob}.age"))
+    }
+
+    fn hash_key(&self) -> Result<[u8; 32], DocsError> {
+        let v: Vec<u8> =
+            self.conn
+                .query_row("SELECT value FROM meta WHERE key = 'hash_key'", [], |r| {
+                    r.get(0)
+                })?;
+        v.try_into()
+            .map_err(|_| DocsError::Config("hash key has the wrong length".into()))
+    }
+
+    fn audit(
+        &self,
+        action: &str,
+        doc_id: Option<&str>,
+        granted: bool,
+        detail: &str,
+    ) -> Result<(), DocsError> {
+        self.conn.execute(
+            "INSERT INTO audit(at, actor, action, doc_id, granted, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![now(), self.member, action, doc_id, granted, detail],
+        )?;
+        Ok(())
+    }
+
+    /// Add a document from memory. The bytes are encrypted into a new blob;
+    /// the caller's copy is untouched.
+    pub fn import_bytes(
+        &mut self,
+        file_name: &str,
+        bytes: &[u8],
+        meta: &NewDocument,
+    ) -> Result<ImportOutcome, DocsError> {
+        if !self.info.recovery_confirmed {
+            return Err(DocsError::RecoveryNotConfirmed);
+        }
+        self.touch();
+        let keyed = blake3::keyed_hash(&self.hash_key()?, bytes)
+            .to_hex()
+            .to_string();
+        let duplicate_of: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT id FROM document WHERE keyed_hash = ?1 ORDER BY rowid LIMIT 1",
+                [&keyed],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let blob = uuid::Uuid::new_v4().simple().to_string();
+        write_atomic(
+            &self.blob_path(&blob),
+            &keys::encrypt_to(&self.recipients, bytes)?,
+        )?;
+        let id = uuid::Uuid::new_v4().to_string();
+        let title = if meta.title.trim().is_empty() {
+            file_name.to_string()
+        } else {
+            meta.title.clone()
+        };
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO document(id, added_at, added_by, file_name, mime, size, keyed_hash, blob,
+                 doc_type, title, owner, issuer, notes, doc_date)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                id,
+                now(),
+                self.member,
+                file_name,
+                mime_for(file_name),
+                bytes.len() as i64,
+                keyed,
+                blob,
+                meta.doc_type,
+                title,
+                meta.owner,
+                meta.issuer,
+                meta.notes,
+                meta.doc_date
+            ],
+        )?;
+        let rowid = tx.last_insert_rowid();
+        for tag in &meta.tags {
+            tx.execute(
+                "INSERT OR IGNORE INTO tag(doc_id, tag) VALUES (?1, ?2)",
+                params![id, tag],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO document_fts(rowid, title, issuer, notes, text, tags) VALUES (?1, ?2, ?3, ?4, '', ?5)",
+            params![rowid, title, meta.issuer.clone().unwrap_or_default(), meta.notes, meta.tags.join(" ")],
+        )?;
+        tx.commit()?;
+        self.audit("import", Some(&id), true, "")?;
+        self.save()?;
+        Ok(ImportOutcome { id, duplicate_of })
+    }
+
+    /// Add a document from a file. The source file is only read.
+    pub fn import_file(
+        &mut self,
+        path: &Path,
+        meta: &NewDocument,
+    ) -> Result<ImportOutcome, DocsError> {
+        let bytes = std::fs::read(path)?;
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "document".to_string());
+        self.import_bytes(&name, &bytes, meta)
+    }
+
+    fn blob_of(&self, id: &str) -> Result<String, DocsError> {
+        self.conn
+            .query_row("SELECT blob FROM document WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or_else(|| DocsError::NotFound(format!("document {id}")))
+    }
+
+    /// The original bytes, decrypted in memory.
+    pub fn original(&mut self, id: &str) -> Result<Vec<u8>, DocsError> {
+        self.touch();
+        let blob = self.blob_of(id)?;
+        keys::decrypt_with(&self.identity, &std::fs::read(self.blob_path(&blob))?)
+    }
+
+    pub fn list(&mut self) -> Result<Vec<DocumentSummary>, DocsError> {
+        self.touch();
+        let mut stmt = self.conn.prepare(
+            "SELECT id, title, doc_type, owner, issuer, added_at, file_name, mime, size, inbox
+             FROM document ORDER BY added_at DESC, rowid DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(DocumentSummary {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                doc_type: r.get(2)?,
+                owner: r.get(3)?,
+                issuer: r.get(4)?,
+                added_at: r.get(5)?,
+                file_name: r.get(6)?,
+                mime: r.get(7)?,
+                size: r.get::<_, i64>(8)? as u64,
+                inbox: r.get::<_, i64>(9)? != 0,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Full-text search over title, issuer, notes, tags and (from D2) OCR text.
+    pub fn search(&mut self, query: &str) -> Result<Vec<String>, DocsError> {
+        self.touch();
+        let mut stmt = self.conn.prepare(
+            "SELECT d.id FROM document_fts f JOIN document d ON d.rowid = f.rowid
+             WHERE document_fts MATCH ?1 ORDER BY rank",
+        )?;
+        let rows = stmt.query_map([query], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Write a decrypted copy into `dest_dir` (never overwriting) and record it
+    /// in the audit log. This is the only way plaintext leaves the space.
+    pub fn export(&mut self, id: &str, dest_dir: &Path) -> Result<PathBuf, DocsError> {
+        let bytes = self.original(id)?;
+        let name: String =
+            self.conn
+                .query_row("SELECT file_name FROM document WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })?;
+        std::fs::create_dir_all(dest_dir)?;
+        let mut target = dest_dir.join(&name);
+        let mut n = 2;
+        while target.exists() {
+            let stem = Path::new(&name)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let ext = Path::new(&name)
+                .extension()
+                .map(|e| format!(".{}", e.to_string_lossy()))
+                .unwrap_or_default();
+            target = dest_dir.join(format!("{stem} ({n}){ext}"));
+            n += 1;
+        }
+        std::fs::write(&target, bytes)?;
+        self.audit("export (plaintext copy)", Some(id), true, "")?;
+        self.save()?;
+        Ok(target)
+    }
+
+    pub fn audit_log(&self) -> Result<Vec<AuditEntry>, DocsError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT at, actor, action, doc_id, granted, detail FROM audit ORDER BY seq")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(AuditEntry {
+                at: r.get(0)?,
+                actor: r.get(1)?,
+                action: r.get(2)?,
+                doc_id: r.get(3)?,
+                granted: r.get::<_, i64>(4)? != 0,
+                detail: r.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+}

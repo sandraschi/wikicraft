@@ -92,3 +92,16 @@ crates.io before writing anything an existing crate does, git and gh done by the
   and `tess\`; `gen_mock.py` makes the MOCK scans).
 - Next: the real-scan OCR check (needs Sandra's scans), then D1 (crate `wikicraft-docs`,
   encrypted store, keys, lock, recovery sheet, no-plaintext test). S2 goldens still open.
+
+## Update 2026-12-05 15:50: D1 done (Claude)
+
+- New crate `crates/wikicraft-docs` (workspace member). Public API: `DocSpace::create`,
+  `unlock`, `unlock_with_recovery`, `confirm_recovery`, `set_passphrase`, `add_member`,
+  `import_bytes`, `import_file`, `original`, `list`, `search`, `export`, `audit_log`, `save`,
+  `lock`, `idle_for`; `RecoverySheet` (`identity_text`, `qr_svg`, `to_html`);
+  `is_document_space(path)` for the publish pipeline. Tests in `tests/space.rs` (15, MOCK data).
+- Layout: `docspace.toml` (public keys only), `identities/<member>.age`, `db.age`,
+  `blobs/<uuid>.age`. Schema v1 in `src/schema.rs` already has the D3 date columns, tags, links
+  and audit.
+- Next: D2 (intake, Inbox, PDF text layer via `lopdf`, OCR via `tesseract-rs` in a background
+  worker, CLI `wikicraft-mcp docs ...`). The real-scan OCR check from D0 is still open.
