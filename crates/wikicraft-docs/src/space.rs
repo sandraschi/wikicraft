@@ -2,6 +2,9 @@
 //! key, and the operations on documents. Nothing in plaintext is written to
 //! disk except by an explicit [`DocSpace::export`].
 
+mod dates_ops;
+pub use dates_ops::{DocDates, DueItem, DueKind, MetaUpdate};
+
 use crate::error::DocsError;
 use crate::keys::{self, KdfCost};
 use crate::layout::{
@@ -232,8 +235,13 @@ impl DocSpace {
         let mut conn = Connection::open_in_memory()?;
         conn.deserialize_read_exact("main", &plain[..], plain.len(), false)?;
         harden(&conn)?;
+        let migrated = schema::migrate(&conn)?;
+        let mut info = info;
+        if migrated {
+            info.schema = schema::SCHEMA_VERSION;
+        }
         let recipients = recipients_of(&info)?;
-        Ok(DocSpace {
+        let mut space = DocSpace {
             root: root.to_path_buf(),
             info,
             member,
@@ -241,7 +249,18 @@ impl DocSpace {
             recipients,
             conn,
             last_activity: Instant::now(),
-        })
+        };
+        if migrated {
+            space.audit(
+                "schema upgraded",
+                None,
+                true,
+                &schema::SCHEMA_VERSION.to_string(),
+            )?;
+            space.save()?;
+            space.info.save(root)?;
+        }
+        Ok(space)
     }
 
     pub fn info(&self) -> &SpaceInfo {

@@ -122,3 +122,15 @@ crates.io before writing anything an existing crate does, git and gh done by the
   ship `deu`/`eng` or use `embed-tessdata`.
 - Next: D3 (types, retention rules, dates, Due board data, filing suggestions), then D4 (app UI
   including the scan dialog). The real-scan OCR accuracy check from D0 is still open.
+
+## Update 2026-12-05 18:30: D3 done (Claude)
+
+- `wikicraft-docs`: `rules.rs` + `rules/types.toml` (types, retention, issuers; data, not legal
+  advice), `dates.rs`, `suggest.rs` (uses `regex`), `space/dates_ops.rs` (DocDates, MetaUpdate,
+  DueItem, `due`, `reminders`, `suggest`, `apply_suggestion`, `ics`). Schema 2 (columns
+  `renew_every_months`, `retain_manual`) with `schema::migrate` on unlock. 10 tests in
+  `tests/dates.rs`, 1 migration unit test.
+- CLI: `docs types | edit | suggest [--apply] | due [--days] | reminders | ics FILE [--titles]`.
+- Next: D4, the desktop UI (Documents view, lock screen and idle lock, viewer on a neutral frame,
+  Due board, audit log, scan dialog with visual prescan and dragged area, drag and drop, watched
+  folder, toasts from `reminders()`). The real-scan OCR check from D0 is still open.

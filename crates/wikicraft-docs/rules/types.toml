@@ -1,0 +1,169 @@
+# Document types and issuers for WikiCraft document spaces (Austria first).
+#
+# This is data, not legal advice. Retention periods are a reading of the rules
+# as of 2026 and must be checked with a Steuerberater before relying on them.
+# keywords: words in a document's text (OCR or text layer) that suggest the
+# type; matching ignores case and umlauts. reminders: days before a date.
+
+[[type]]
+name = "Meldezettel"
+flavour = "personal"
+keywords = ["Meldezettel", "Meldebestätigung", "Hauptwohnsitz", "Nebenwohnsitz", "Unterkunftgeber"]
+
+[[type]]
+name = "Reisepass / Ausweis"
+flavour = "personal"
+keywords = ["Reisepass", "Personalausweis", "Passport", "Identitätsausweis"]
+reminders = [180, 60]
+
+[[type]]
+name = "e-card"
+flavour = "personal"
+keywords = ["e-card", "Sozialversicherungsnummer"]
+
+[[type]]
+name = "Versicherungspolizze"
+flavour = "personal"
+keywords = ["Polizze", "Polizzennummer", "Versicherungsschein", "Versicherungsnehmer", "Prämie", "Deckungssumme"]
+reminders = [60, 14]
+
+[[type]]
+name = "Mietvertrag"
+flavour = "personal"
+keywords = ["Mietvertrag", "Mieter", "Vermieter", "Hauptmietzins", "Kaution"]
+reminders = [90, 30]
+
+[[type]]
+name = "Arbeitsvertrag / Pension"
+flavour = "personal"
+keywords = ["Dienstvertrag", "Arbeitsvertrag", "Pensionsbescheid", "Pensionsversicherung"]
+
+[[type]]
+name = "Lohnzettel"
+flavour = "personal"
+keywords = ["Lohnzettel", "Gehaltsabrechnung", "Lohnabrechnung", "L16"]
+
+[[type]]
+name = "Steuerbescheid"
+flavour = "personal"
+keywords = ["Einkommensteuerbescheid", "Steuerbescheid", "Arbeitnehmerveranlagung", "Finanzamt"]
+retention = { years = 7, from = "end_of_year", note = "Not required by law for private persons; 7 years is a common recommendation. Check with your Steuerberater." }
+
+[[type]]
+name = "Kaufbeleg / Garantie"
+flavour = "personal"
+keywords = ["Kassenbon", "Kaufbeleg", "Garantie", "Gewährleistung", "Seriennummer"]
+# Gewährleistung for consumer goods in Austria: 2 years from delivery.
+expires_after_months = 24
+reminders = [30]
+
+[[type]]
+name = "Rechnung"
+flavour = "personal"
+keywords = ["Rechnung", "Rechnungsnummer", "Rechnungsdatum", "Zahlbar bis", "Gesamtbetrag", "USt"]
+reminders = [7, 1]
+
+[[type]]
+name = "Kontoauszug"
+flavour = "personal"
+keywords = ["Kontoauszug", "IBAN", "Kontostand", "Buchungsdatum"]
+
+[[type]]
+name = "Arztbefund"
+flavour = "personal"
+keywords = ["Befund", "Diagnose", "Ordination", "Überweisung"]
+
+[[type]]
+name = "Sonstiges"
+flavour = "personal"
+keywords = []
+
+# Business (with SMBCraft). BAO section 132: books, records and receipts are
+# kept 7 years from the end of the calendar year, longer while a proceeding
+# depends on them; some real-estate records up to 22 years. Check with your
+# Steuerberater.
+
+[[type]]
+name = "Eingangsrechnung"
+flavour = "business"
+keywords = ["Rechnung", "Rechnungsnummer", "UID", "ATU", "Zahlbar bis"]
+retention = { years = 7, from = "end_of_year", note = "BAO section 132 as read in 2026; check with your Steuerberater." }
+reminders = [7, 1]
+
+[[type]]
+name = "Ausgangsrechnung"
+flavour = "business"
+keywords = ["Rechnung", "Rechnungsnummer", "UID", "ATU"]
+retention = { years = 7, from = "end_of_year", note = "BAO section 132 as read in 2026; check with your Steuerberater." }
+
+[[type]]
+name = "Vertrag"
+flavour = "business"
+keywords = ["Vertrag", "Vereinbarung", "Vertragspartner", "Laufzeit", "Kündigung"]
+retention = { years = 7, from = "end_of_year", note = "Count from the end of the contract where it matters; check with your Steuerberater." }
+reminders = [90, 30]
+
+[[type]]
+name = "Bescheid"
+flavour = "business"
+keywords = ["Bescheid", "Spruch", "Begründung", "Rechtsmittelbelehrung", "Beschwerde"]
+retention = { years = 7, from = "end_of_year", note = "BAO section 132 as read in 2026; check with your Steuerberater." }
+reminders = [14, 3]
+
+[[type]]
+name = "Lohnunterlagen"
+flavour = "business"
+keywords = ["Lohnkonto", "Lohnzettel", "Dienstnehmer", "Beitragsgrundlage"]
+retention = { years = 7, from = "end_of_year", note = "BAO section 132 as read in 2026; check with your Steuerberater." }
+
+[[type]]
+name = "Kontoauszug (Firma)"
+flavour = "business"
+keywords = ["Kontoauszug", "IBAN", "Buchungsdatum"]
+retention = { years = 7, from = "end_of_year", note = "BAO section 132 as read in 2026; check with your Steuerberater." }
+
+# Issuers: names found in a document's text. Extend freely.
+
+[[issuer]]
+name = "Magistrat der Stadt Wien"
+keywords = ["Magistrat der Stadt Wien", "Magistratisches Bezirksamt", "Meldeservice"]
+
+[[issuer]]
+name = "Finanzamt"
+keywords = ["Finanzamt", "FinanzOnline"]
+
+[[issuer]]
+name = "ÖGK"
+keywords = ["Österreichische Gesundheitskasse", "ÖGK"]
+
+[[issuer]]
+name = "Pensionsversicherungsanstalt"
+keywords = ["Pensionsversicherungsanstalt", "PVA"]
+
+[[issuer]]
+name = "Wiener Städtische"
+keywords = ["Wiener Städtische"]
+
+[[issuer]]
+name = "UNIQA"
+keywords = ["UNIQA"]
+
+[[issuer]]
+name = "Allianz"
+keywords = ["Allianz"]
+
+[[issuer]]
+name = "Generali"
+keywords = ["Generali"]
+
+[[issuer]]
+name = "Donau Versicherung"
+keywords = ["Donau Versicherung"]
+
+[[issuer]]
+name = "Wien Energie"
+keywords = ["Wien Energie"]
+
+[[issuer]]
+name = "Wiener Netze"
+keywords = ["Wiener Netze"]

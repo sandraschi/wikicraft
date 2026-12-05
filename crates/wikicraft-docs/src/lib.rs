@@ -10,26 +10,37 @@
 //! D1: space layout, members and keys, unlock and lock, recovery sheet, import,
 //! export and the audit log. D2: text layer and OCR ([`text`], background
 //! [`worker`]), Inbox, verify, and the scanner workflow ([`scanner`], feature
-//! `scanner`).
+//! `scanner`). D3: types and retention rules ([`rules`]), date fields and
+//! the Due list ([`dates`], [`DocSpace::due`]), filing suggestions
+//! ([`suggest`]), `.ics` export.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod dates;
 pub mod error;
 pub mod keys;
 pub mod layout;
 pub mod recovery;
+pub mod rules;
 #[cfg(feature = "scanner")]
 pub mod scanner;
 pub mod schema;
 pub mod space;
+pub mod suggest;
 pub mod text;
 pub mod worker;
 
 pub use age::secrecy::SecretString;
+pub use dates::{Anchor, Notice, RetentionFrom};
 pub use error::DocsError;
 pub use keys::KdfCost;
 pub use layout::{is_document_space, Member, SpaceInfo};
 pub use recovery::RecoverySheet;
-pub use space::{AuditEntry, DocSpace, DocumentSummary, ImportOutcome, NewDocument};
+pub use rules::{DocType, Rules};
+pub use space::{
+    AuditEntry, DocDates, DocSpace, DocumentSummary, DueItem, DueKind, ImportOutcome, MetaUpdate,
+    NewDocument,
+};
+pub use suggest::Suggestion;
 pub use text::{extract, ocr_available, Extracted, TextSource};
 pub use worker::{TextResult, TextWorker};

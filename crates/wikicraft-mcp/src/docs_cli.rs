@@ -68,6 +68,62 @@ pub enum DocsCmd {
     Verify,
     /// Show the audit log.
     Audit,
+    /// List the document types and their retention rules.
+    Types,
+    /// Set a document's type, issuer, title and dates (dates as dd.mm.yyyy or yyyy-mm-dd).
+    Edit {
+        id: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long = "type")]
+        doc_type: Option<String>,
+        #[arg(long)]
+        issuer: Option<String>,
+        #[arg(long)]
+        doc_date: Option<String>,
+        #[arg(long)]
+        valid_from: Option<String>,
+        /// Expiry or payment due date.
+        #[arg(long)]
+        expires: Option<String>,
+        /// Next renewal (Hauptfälligkeit).
+        #[arg(long)]
+        renew: Option<String>,
+        /// Renews every N months (12 = yearly).
+        #[arg(long)]
+        renew_every: Option<u32>,
+        /// Notice period: 3m, 6w, 14d.
+        #[arg(long)]
+        notice: Option<String>,
+        /// Count the notice period back from: renew or expires.
+        #[arg(long)]
+        notice_from: Option<String>,
+        /// Keep until this date (overrides the type's rule).
+        #[arg(long)]
+        retain_until: Option<String>,
+    },
+    /// Suggest type, issuer and dates from the document's text.
+    Suggest {
+        id: String,
+        /// Fill the fields that are still empty with the suggestions.
+        #[arg(long)]
+        apply: bool,
+    },
+    /// Upcoming dates: expiry, renewal, last day to give notice, retention end.
+    Due {
+        #[arg(long, default_value_t = 90)]
+        days: i64,
+    },
+    /// Reminders due today.
+    Reminders,
+    /// Write upcoming dates to a calendar file (.ics). Titles only with --titles.
+    Ics {
+        file: PathBuf,
+        #[arg(long, default_value_t = 365)]
+        days: i64,
+        #[arg(long)]
+        titles: bool,
+    },
     /// List scanners.
     Scanners,
     /// Prescan the flatbed at 75 dpi and report where the paper is (nothing is saved).
@@ -408,6 +464,168 @@ fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, S
             s.lock().map_err(err)?;
             Ok(json!({"message": format!("{} audit entries", log.len()), "entries": log}))
         }
+        DocsCmd::Types => {
+            let rules = wikicraft_docs::Rules::built_in().map_err(err)?;
+            let types: Vec<Value> = rules
+                .types
+                .iter()
+                .map(|t| {
+                    json!({
+                        "name": t.name,
+                        "flavour": t.flavour,
+                        "keep": t.retention.as_ref().map(|r| format!("{} years ({:?})", r.years, r.from)),
+                        "note": t.retention.as_ref().map(|r| r.note.clone()),
+                        "reminders": t.reminder_days(),
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "message": "Document types. Retention periods are a reading of the rules, not legal advice; check them with your Steuerberater.",
+                "types": types,
+            }))
+        }
+        DocsCmd::Edit {
+            id,
+            title,
+            doc_type,
+            issuer,
+            doc_date,
+            valid_from,
+            expires,
+            renew,
+            renew_every,
+            notice,
+            notice_from,
+            retain_until,
+        } => {
+            use wikicraft_docs::dates::parse_date;
+            let date = |s: &Option<String>| -> Result<Option<Option<chrono::NaiveDate>>, String> {
+                match s.as_deref() {
+                    None => Ok(None),
+                    Some("" | "-") => Ok(Some(None)),
+                    Some(v) => parse_date(v)
+                        .map(|d| Some(Some(d)))
+                        .ok_or_else(|| format!("not a date: {v}")),
+                }
+            };
+            let mut s = unlock(root, member)?;
+            if title.is_some() || doc_type.is_some() || issuer.is_some() {
+                let some = |v: Option<String>| {
+                    v.map(|x| {
+                        if x.is_empty() || x == "-" {
+                            None
+                        } else {
+                            Some(x)
+                        }
+                    })
+                };
+                s.update_meta(
+                    &id,
+                    &wikicraft_docs::MetaUpdate {
+                        title,
+                        doc_type: some(doc_type),
+                        issuer: some(issuer),
+                        ..Default::default()
+                    },
+                )
+                .map_err(err)?;
+            }
+            let mut d = s.dates(&id).map_err(err)?;
+            if let Some(v) = date(&doc_date)? {
+                d.doc_date = v;
+            }
+            if let Some(v) = date(&valid_from)? {
+                d.valid_from = v;
+            }
+            if let Some(v) = date(&expires)? {
+                d.expires_on = v;
+            }
+            if let Some(v) = date(&renew)? {
+                d.renew_on = v;
+            }
+            if let Some(v) = date(&retain_until)? {
+                d.retain_manual = v.is_some();
+                d.retain_until = v;
+            }
+            if let Some(n) = renew_every {
+                d.renew_every_months = (n > 0).then_some(n);
+            }
+            if let Some(n) = notice.as_deref() {
+                d.notice = if n == "-" {
+                    None
+                } else {
+                    Some(
+                        wikicraft_docs::Notice::parse(n)
+                            .ok_or_else(|| format!("not a notice period: {n}"))?,
+                    )
+                };
+            }
+            if let Some(a) = notice_from.as_deref() {
+                d.notice_anchor = Some(
+                    wikicraft_docs::Anchor::parse(a)
+                        .ok_or_else(|| format!("notice-from is renew or expires, not {a}"))?,
+                );
+            }
+            s.set_dates(&id, &d).map_err(err)?;
+            let d = s.dates(&id).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": "Saved.",
+                "dates": dates_json(&d),
+            }))
+        }
+        DocsCmd::Suggest { id, apply } => {
+            let mut s = unlock(root, member)?;
+            let today = wikicraft_docs::dates::today();
+            let sug = s.suggest(&id, today).map_err(err)?;
+            let applied = if apply {
+                s.apply_suggestion(&id, &sug).map_err(err)?
+            } else {
+                Vec::new()
+            };
+            s.lock().map_err(err)?;
+            let iso = |d: Option<chrono::NaiveDate>| d.map(wikicraft_docs::dates::iso);
+            Ok(json!({
+                "message": if sug.is_empty() { "Nothing to suggest (run `docs text` first?).".to_string() }
+                           else if apply { format!("Applied to empty fields: {}", if applied.is_empty() { "none".to_string() } else { applied.join(", ") }) }
+                           else { "Suggestions (add --apply to fill the empty fields):".to_string() },
+                "type": sug.doc_type, "issuer": sug.issuer,
+                "doc_date": iso(sug.doc_date), "valid_from": iso(sug.valid_from),
+                "expires": iso(sug.expires_on), "renew": iso(sug.renew_on),
+                "renew_every_months": sug.renew_every_months,
+                "notice": sug.notice.map(|n| n.to_string()),
+                "notice_from": sug.notice_anchor.map(|a| a.as_str()),
+                "evidence": sug.evidence,
+            }))
+        }
+        DocsCmd::Due { days } => {
+            let mut s = unlock(root, member)?;
+            let items = s.due(wikicraft_docs::dates::today(), days).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(
+                json!({"message": format!("{} date(s) in the next {days} days (and recent ones)", items.len()), "due": due_json(&items)}),
+            )
+        }
+        DocsCmd::Reminders => {
+            let mut s = unlock(root, member)?;
+            let items = s.reminders(wikicraft_docs::dates::today()).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(
+                json!({"message": format!("{} reminder(s) today", items.len()), "due": due_json(&items)}),
+            )
+        }
+        DocsCmd::Ics { file, days, titles } => {
+            let mut s = unlock(root, member)?;
+            let text = s
+                .ics(wikicraft_docs::dates::today(), days, titles)
+                .map_err(err)?;
+            s.lock().map_err(err)?;
+            std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+            Ok(json!({
+                "message": if titles { "Calendar written WITH document titles (plain text file)." } else { "Calendar written (types only, no titles)." },
+                "file": file.display().to_string(),
+            }))
+        }
         DocsCmd::Scanners => scanners(),
         DocsCmd::Prescan { scanner } => prescan(scanner),
         DocsCmd::Scan {
@@ -436,6 +654,36 @@ fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, S
             },
         ),
     }
+}
+
+fn dates_json(d: &wikicraft_docs::DocDates) -> Value {
+    let iso = |x: Option<chrono::NaiveDate>| x.map(wikicraft_docs::dates::iso);
+    json!({
+        "doc_date": iso(d.doc_date), "valid_from": iso(d.valid_from), "expires": iso(d.expires_on),
+        "renew": iso(d.renew_on), "renew_every_months": d.renew_every_months,
+        "notice": d.notice.map(|n| n.to_string()), "notice_from": d.notice_anchor.map(|a| a.as_str()),
+        "retain_until": iso(d.retain_until), "retain_set_by_hand": d.retain_manual,
+    })
+}
+
+fn due_json(items: &[wikicraft_docs::DueItem]) -> Vec<Value> {
+    items
+        .iter()
+        .map(|i| {
+            let when = if i.days_left < 0 {
+                format!("{} days ago", -i.days_left)
+            } else {
+                format!("in {} days", i.days_left)
+            };
+            json!({
+                "date": wikicraft_docs::dates::iso(i.date),
+                "when": when,
+                "what": i.kind.label(),
+                "title": i.title,
+                "id": i.doc_id,
+            })
+        })
+        .collect()
 }
 
 struct ScanArgs {

@@ -10,6 +10,7 @@ name = "wikicraft-mcp"
 path = "src/main.rs"
 
 [dependencies]
+chrono.workspace = true
 clap.workspace = true
 craft-biz = { path = "../../../craft-biz/crates/craft-biz" }
 serde.workspace = true
