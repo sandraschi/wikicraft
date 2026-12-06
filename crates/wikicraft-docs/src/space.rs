@@ -2,7 +2,9 @@
 //! key, and the operations on documents. Nothing in plaintext is written to
 //! disk except by an explicit [`DocSpace::export`].
 
+mod agent;
 mod dates_ops;
+pub use agent::{agent_tools, AgentLevel, KEYRING_SERVICE};
 pub use dates_ops::{DocDates, DueItem, DueKind, MetaUpdate};
 
 use crate::error::DocsError;
@@ -410,9 +412,21 @@ impl DocSpace {
         granted: bool,
         detail: &str,
     ) -> Result<(), DocsError> {
+        self.audit_as(&self.member, action, doc_id, granted, detail)
+    }
+
+    /// Audit entry with an explicit actor (`agent` for MCP calls).
+    fn audit_as(
+        &self,
+        actor: &str,
+        action: &str,
+        doc_id: Option<&str>,
+        granted: bool,
+        detail: &str,
+    ) -> Result<(), DocsError> {
         self.conn.execute(
             "INSERT INTO audit(at, actor, action, doc_id, granted, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![now(), self.member, action, doc_id, granted, detail],
+            params![now(), actor, action, doc_id, granted, detail],
         )?;
         Ok(())
     }

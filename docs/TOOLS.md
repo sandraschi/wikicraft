@@ -77,3 +77,24 @@ from the path as memops does), title, then file name.
 
 `mcp` and `serve` also watch every registered vault for changes made by other programs
 (`WIKICRAFT_NO_WATCH=1` turns that off). One process per vault watches.
+
+## Document spaces (Tier 7 D5, stdio only)
+
+Read-only tools for the encrypted document space. They are offered by `wikicraft-mcp mcp`
+(stdio) and never by `serve` (HTTP). The MCP server opens the default space
+(`WIKICRAFT_DOCSPACE` or `%LOCALAPPDATA%\wikicraft\docspaces\default`) only with a key the user
+chose to remember on this PC, and shows only what the space's agent level allows. Every call
+except `wiki_docs_status` is written to the space's audit log as `agent`, refused ones included.
+
+| Tool | Needs level | Arguments |
+|------|-------------|-----------|
+| `wiki_docs_status` | none | none; returns the space name and the agent level |
+| `wiki_docs_list` | `dates` | `query` (title, type, issuer; tags at `metadata`; document text only at `content`), `inbox_only`, `limit` |
+| `wiki_docs_due` | `dates` | `days` (default 90) |
+| `wiki_docs_show` | `dates` | `id`; tags and notes at `metadata`, text length at `content` |
+| `wiki_docs_read` | `content` | `id`, `max_chars` (default 20000) |
+
+Levels: `off` (default), `dates`, `metadata`, `content`. Set by the user in the window
+(Documents > Agent access) or with `wikicraft-mcp docs agent --level`; the key with
+`docs remember on|off` or the "Remember on this PC" switch. No tool changes, exports or deletes
+anything.

@@ -103,6 +103,8 @@ pub struct DocsUi {
     loaded: Option<Loaded>,
     type_names: Vec<String>,
     flash: Option<String>,
+    /// Agent level and whether the key is remembered (read once per unlock).
+    agent_state: Option<(wikicraft_docs::AgentLevel, bool)>,
 }
 
 impl DocsUi {
@@ -170,6 +172,7 @@ impl DocsUi {
             loaded: None,
             type_names: types,
             flash: None,
+            agent_state: None,
         }
     }
 
@@ -251,6 +254,7 @@ impl DocsUi {
         self.prescan = None;
         self.loaded = None;
         self.text.clear();
+        self.agent_state = None;
     }
 
     fn refresh_spaces(&mut self) {
@@ -525,6 +529,7 @@ impl DocsUi {
                 self.reload_list();
             }
         });
+        self.agent_row(ui, de);
         let search = ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(tr(
             de,
             "Volltextsuche",
@@ -606,6 +611,86 @@ impl DocsUi {
             }
         }
         true
+    }
+
+    /// Agent access (D5): the level agents may see and "Remember on this PC".
+    fn agent_row(&mut self, ui: &mut egui::Ui, de: bool) {
+        use wikicraft_docs::AgentLevel;
+        let Some(space) = self.space.as_mut() else {
+            return;
+        };
+        if self.agent_state.is_none() {
+            let level = space.agent_level().unwrap_or(AgentLevel::Off);
+            let remembered = DocSpace::has_remembered_key(space.root(), space.member());
+            self.agent_state = Some((level, remembered));
+        }
+        let Some((level, remembered)) = self.agent_state else {
+            return;
+        };
+        let mut msg: Option<String> = None;
+        egui::CollapsingHeader::new(tr(de, "KI-Agenten (MCP)", "Agent access (MCP)"))
+            .id_salt("docs-agent-access")
+            .show(ui, |ui| {
+                ui.label(tr(
+                    de,
+                    "Was Agenten sehen dürfen. Agenten lesen nur; jeder Zugriff steht im Protokoll.",
+                    "What agents may see. Agents only read; every access is in the audit log.",
+                ));
+                ui.horizontal_wrapped(|ui| {
+                    for (l, g, e) in [
+                        (AgentLevel::Off, "Aus", "Off"),
+                        (AgentLevel::Dates, "Termine", "Dates"),
+                        (AgentLevel::Metadata, "Metadaten", "Metadata"),
+                        (AgentLevel::Content, "Inhalt (Text)", "Content (text)"),
+                    ] {
+                        if ui.radio(level == l, tr(de, g, e)).clicked() && level != l {
+                            match space.set_agent_level(l) {
+                                Ok(()) => {
+                                    self.agent_state = Some((l, remembered));
+                                    msg = Some(format!("Agents may see: {}.", l.as_str()));
+                                }
+                                Err(err) => msg = Some(format!("Could not set the level: {err}")),
+                            }
+                        }
+                    }
+                });
+                let mut on = remembered;
+                if ui
+                    .checkbox(
+                        &mut on,
+                        tr(de, "Schlüssel auf diesem PC merken", "Remember on this PC"),
+                    )
+                    .on_hover_text(tr(
+                        de,
+                        "Damit kann der MCP-Server den Bereich ohne Passphrase öffnen. Jede Person mit Zugang zu diesem Windows-Konto kann das dann auch.",
+                        "Lets the MCP server open the space without the passphrase. Anyone with access to this Windows account can then do the same.",
+                    ))
+                    .changed()
+                {
+                    let r = if on { space.remember_key() } else { space.forget_key() };
+                    match r {
+                        Ok(()) => {
+                            self.agent_state = Some((self.agent_state.map_or(level, |s| s.0), on));
+                            msg = Some(if on {
+                                "Key remembered on this PC.".to_string()
+                            } else {
+                                "Remembered key removed.".to_string()
+                            });
+                        }
+                        Err(err) => msg = Some(format!("Credential store: {err}")),
+                    }
+                }
+                if level != AgentLevel::Off && !remembered {
+                    ui.label(tr(
+                        de,
+                        "Agenten können den Bereich erst öffnen, wenn der Schlüssel gemerkt ist.",
+                        "Agents can only open the space once its key is remembered.",
+                    ));
+                }
+            });
+        if let Some(m) = msg {
+            self.note(m);
+        }
     }
 
     fn import_row(&mut self, ui: &mut egui::Ui, de: bool) {

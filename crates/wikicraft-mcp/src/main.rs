@@ -200,9 +200,15 @@ impl ToolHost for Host {
         VERSION
     }
     fn tools(&self) -> Vec<Value> {
-        tools()
+        // Document-space tools are offered on stdio only, never on `serve` (HTTP).
+        let mut all = tools();
+        all.extend(wikicraft_docs::agent_tools());
+        all
     }
     fn call(&mut self, name: &str, args: &Value) -> Result<Value, String> {
+        if name.starts_with("wiki_docs_") {
+            return docs_cli::mcp_call(name, args);
+        }
         let cmd = Command::from_tool(name, args)?;
         dispatch(&cmd, &mut self.ctx)
     }

@@ -283,3 +283,23 @@ Workflow:
 
 Scanning is behind the cargo feature `scanner` so builds without scanner support stay possible.
 Errors from the driver (feeder empty, jam, timeout) keep the pages already scanned.
+
+## 13. Agent access as decided (2026-12-06)
+
+Section 6 assumed the content level would be confirmed live in the window. That needs the MCP
+server to reach the running app; the craft-biz bus could not carry it, because it writes every
+message to disk as readable JSON and keeps a copy. Sandra chose the remembered key instead:
+
+- "Remember on this PC" (off by default, per space and member) stores the member's key in the OS
+  credential store (Windows Credential Manager, `keyring` 4 with its `v1` API). The MCP server
+  opens the space with it, with or without the window. Trade-off, stated in the UI and CLI:
+  anyone signed in to that Windows account can then open the space.
+- The agent level (`off`, `dates`, `metadata`, `content`) is stored inside the encrypted
+  database, so only someone who can unlock the space can change it; there is no MCP tool for
+  it. `content` is all or nothing: there is no live confirmation.
+- Below `content`, search does not touch document text, so an agent cannot learn the text by
+  probing words.
+- Tools are read only and stdio only (`wiki_docs_status`, `_list`, `_due`, `_show`, `_read`).
+  Every call except status is audited as `agent`, refused and unknown tools included.
+- A live-confirmation path (a local pipe to the running window) stays possible later and would
+  not change the tools.

@@ -38,8 +38,8 @@ pub use layout::{is_document_space, Member, SpaceInfo};
 pub use recovery::RecoverySheet;
 pub use rules::{DocType, Rules};
 pub use space::{
-    AuditEntry, DocDates, DocSpace, DocumentSummary, DueItem, DueKind, ImportOutcome, MetaUpdate,
-    NewDocument,
+    agent_tools, AgentLevel, AuditEntry, DocDates, DocSpace, DocumentSummary, DueItem, DueKind,
+    ImportOutcome, MetaUpdate, NewDocument,
 };
 pub use suggest::Suggestion;
 pub use text::{extract, ocr_available, Extracted, TextSource};

@@ -70,6 +70,14 @@ pub enum DocsCmd {
     Audit,
     /// List the document types and their retention rules.
     Types,
+    /// What AI agents (MCP) may see: off, dates, metadata or content. Your passphrase is needed.
+    Agent {
+        #[arg(long)]
+        level: Option<String>,
+    },
+    /// Remember this space's key on this PC (Windows Credential Manager) so the MCP server
+    /// can open it for agents: on or off.
+    Remember { state: String },
     /// Set a document's type, issuer, title and dates (dates as dd.mm.yyyy or yyyy-mm-dd).
     Edit {
         id: String,
@@ -464,6 +472,39 @@ fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, S
             s.lock().map_err(err)?;
             Ok(json!({"message": format!("{} audit entries", log.len()), "entries": log}))
         }
+        DocsCmd::Agent { level } => {
+            let mut s = unlock(root, member)?;
+            if let Some(l) = level {
+                let lvl = wikicraft_docs::AgentLevel::parse(&l)
+                    .ok_or_else(|| format!("level is off, dates, metadata or content, not {l}"))?;
+                s.set_agent_level(lvl).map_err(err)?;
+            }
+            let lvl = s.agent_level().map_err(err)?;
+            let member_id = s.member().to_string();
+            s.lock().map_err(err)?;
+            let remembered = DocSpace::has_remembered_key(root, &member_id);
+            Ok(json!({
+                "message": format!("Agents may see: {}.", lvl.as_str()),
+                "remembered_on_this_pc": remembered,
+                "note": if remembered || lvl == wikicraft_docs::AgentLevel::Off { "" } else { "Agents can only open the space when its key is remembered: docs remember on" },
+            }))
+        }
+        DocsCmd::Remember { state } => {
+            let mut s = unlock(root, member)?;
+            let msg = match state.trim().to_lowercase().as_str() {
+                "on" => {
+                    s.remember_key().map_err(err)?;
+                    "Key remembered on this PC. Anyone signed in to this Windows account can now open the space without the passphrase; the agent level still limits what agents see."
+                }
+                "off" => {
+                    s.forget_key().map_err(err)?;
+                    "Remembered key removed. Agents can no longer open the space."
+                }
+                other => return Err(format!("on or off, not {other}")),
+            };
+            s.lock().map_err(err)?;
+            Ok(json!({ "message": msg }))
+        }
         DocsCmd::Types => {
             let rules = wikicraft_docs::Rules::built_in().map_err(err)?;
             let types: Vec<Value> = rules
@@ -684,6 +725,47 @@ fn due_json(items: &[wikicraft_docs::DueItem]) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// MCP entry point for the `wiki_docs_*` tools: open the default space with
+/// its remembered key, run the tool at the space's agent level, lock again.
+pub fn mcp_call(name: &str, args: &Value) -> Result<Value, String> {
+    let root = default_space();
+    if name == "wiki_docs_status" {
+        let Ok(info) = wikicraft_docs::SpaceInfo::load(&root) else {
+            return Ok(json!({ "space": "none", "level": "off" }));
+        };
+        let remembered: Vec<&str> = info
+            .members
+            .iter()
+            .filter(|m| DocSpace::has_remembered_key(&root, &m.id))
+            .map(|m| m.id.as_str())
+            .collect();
+        let level = if remembered.is_empty() {
+            "off (no remembered key)".to_string()
+        } else {
+            match DocSpace::unlock_remembered(&root, None) {
+                Ok(s) => {
+                    let l = s
+                        .agent_level()
+                        .map(|l| l.as_str().to_string())
+                        .unwrap_or_else(|e| e.to_string());
+                    let _ = s.lock();
+                    l
+                }
+                Err(e) => format!("unavailable: {e}"),
+            }
+        };
+        return Ok(json!({ "space": info.name, "level": level }));
+    }
+    let mut space = DocSpace::unlock_remembered(&root, None).map_err(|e| match e {
+        DocsError::NotASpace(_) => "There is no document space.".to_string(),
+        DocsError::NotFound(_) => "Agent access is off: the user has not turned on 'Remember on this PC' for the document space.".to_string(),
+        other => other.to_string(),
+    })?;
+    let result = space.agent_call(name, args);
+    let _ = space.lock();
+    result
 }
 
 struct ScanArgs {

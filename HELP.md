@@ -107,3 +107,11 @@ Encrypted papers, separate from the wiki and from vault notes. The window tabs a
 Spaces live under `%LOCALAPPDATA%\wikicraft\docspaces` (or `WIKICRAFT_DOCSPACE`). Unlock takes about two seconds. The space locks itself after 10 minutes idle. The recovery sheet is shown once at creation; save it outside the space folder. Import leaves the source file where it is. The Due board lists overdue dates, the next 90 days, and retention ended. Retention ended means the paper may be destroyed; WikiCraft does not delete it.
 
 The same store is on the CLI as `wikicraft-mcp docs ...` (create, import, search, due, scan). Agent tools that can read document text are not built yet (D5).
+
+## Agent access to document spaces
+
+Off by default. In Documents, open "Agent access (MCP)": choose what agents may see (Off, Dates,
+Metadata, Content) and switch on "Remember on this PC" so the MCP server can open the space.
+Remembering the key means anyone signed in to this Windows account can open the space without
+the passphrase. Agents only read; each access is in the Audit log as `agent`. The same on the
+CLI: `wikicraft-mcp docs agent --level dates` and `wikicraft-mcp docs remember on`.

@@ -132,18 +132,21 @@ fn tool_list_has_vault_tools_and_aliases_only_with_the_flag() {
     let e = env();
     let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
     let plain = tool_names(&session(&e, false, std::slice::from_ref(&list))[0]);
-    assert_eq!(plain.len(), 20);
+    // 20 wiki and vault tools plus 5 read-only document-space tools (Tier 7 D5).
+    assert_eq!(plain.len(), 25);
     for t in [
         "wiki_vault_notes",
         "wiki_vault_search",
         "wiki_vault_nav",
         "wiki_status",
+        "wiki_docs_status",
+        "wiki_docs_read",
     ] {
         assert!(plain.contains(&t.to_string()), "{t}");
     }
     assert!(!plain.iter().any(|t| t.starts_with("adn_")));
     let with = tool_names(&session(&e, true, &[list])[0]);
-    assert_eq!(with.len(), 23);
+    assert_eq!(with.len(), 28);
     for t in ["adn_notes", "adn_search", "adn_nav"] {
         assert!(with.contains(&t.to_string()), "{t}");
     }
