@@ -107,7 +107,7 @@ impl DocSpace {
 
     /// One document's summary, or `None`.
     pub fn summary(&mut self, id: &str) -> Result<Option<DocumentSummary>, DocsError> {
-        self.touch();
+        self.begin()?;
         self.summary_of(id)
     }
 

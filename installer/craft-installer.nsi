@@ -3,6 +3,8 @@
 ; scripts\release.ps1 passes everything as defines:
 ;   PRODUCT_NAME (display), PRODUCT_ID (repo / data folder name), PRODUCT_VERSION, APP_EXE,
 ;   CLI_EXE (optional), BIN_DIR (cargo release dir), SRC_DIR (repo root), OUT_FILE, WEB_SITE.
+;   EXTRA_DIR + EXTRA_NAME (optional): a folder installed as $INSTDIR\<EXTRA_NAME>
+;   (wikicraft: the OCR models in tessdata\).
 ; Installs to %LOCALAPPDATA%\Programs\<PRODUCT_NAME>. App data lives elsewhere
 ; (%LOCALAPPDATA%\<PRODUCT_ID>), so uninstalling never deletes the user's data.
 
@@ -61,6 +63,11 @@ Section "${PRODUCT_NAME}" SEC01
   File /nonfatal "${SRC_DIR}\README.md"
   File /nonfatal "${SRC_DIR}\HELP.md"
   File /nonfatal "${SRC_DIR}\CHANGELOG.md"
+!ifdef EXTRA_DIR
+  SetOutPath "$INSTDIR\${EXTRA_NAME}"
+  File /r "${EXTRA_DIR}\*"
+  SetOutPath "$INSTDIR"
+!endif
 
   CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
   CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
@@ -90,6 +97,9 @@ Section Uninstall
   Delete "$INSTDIR\HELP.md"
   Delete "$INSTDIR\CHANGELOG.md"
   Delete "$INSTDIR\uninst.exe"
+!ifdef EXTRA_DIR
+  RMDir /r "$INSTDIR\${EXTRA_NAME}"
+!endif
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINST_KEY}"
   DeleteRegKey HKCU "${DIR_REGKEY}"

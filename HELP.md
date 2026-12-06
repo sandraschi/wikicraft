@@ -124,3 +124,22 @@ re-encrypts everything without them; copies they made before stay readable with 
 `docs retention --days 365` lists retention ends. `docs export-year 2025 --dest FOLDER [--type Eingangsrechnung]`
 writes READABLE copies to `FOLDER\2025\<type>\` with an `index.csv` for Excel. Hand the folder to
 the Steuerberater, then delete it. These are CLI only for now.
+
+## Several programs on one space, backups
+
+The window, `wikicraft-mcp docs ...` and the MCP server may all have the same space open. Each
+of them reloads before it acts, so an import from the command line shows up in the open window.
+If two of them save at the very same moment, the second is told to try again; nothing is
+overwritten. Agents never write the database: their audit entries wait in the `pending` folder
+of the space until the next save by a person merges them.
+
+Back up the whole space folder with any backup tool; it is encrypted already. To check a backup:
+
+    wikicraft-mcp docs verify-backup E:\Backup\docspaces\default
+    wikicraft-mcp docs verify-backup E:\Backup\docspaces\default --recovery-file sheet.html
+
+The check reads only: every document must decrypt and match its fingerprint. It lists missing
+and damaged documents and stray files, and writes nothing to the backup. Keep the recovery sheet
+apart from the backup: together they open it.
+
+`wikicraft-mcp docs ocr` shows whether OCR is ready and where the models are.

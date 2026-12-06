@@ -303,3 +303,18 @@ message to disk as readable JSON and keeps a copy. Sandra chose the remembered k
   Every call except status is audited as `agent`, refused and unknown tools included.
 - A live-confirmation path (a local pipe to the running window) stays possible later and would
   not change the tools.
+
+## 14. Several programs, backups (D7, 2026-12-07)
+
+- One space, several programs (window, CLI, MCP server). No lock file: a held OS lock would
+  block backup tools from copying the space. Instead each handle remembers what it last read from
+  or wrote to `db.age` (size, time, content hash). Each operation reloads first when size or time
+  changed; each save compares the content hash and refuses with `Changed` rather than
+  overwrite. Every operation saves as it goes, so `lock` after a refused save loses nothing that
+  was reported as done.
+- Agents open the space read-only. Their audit entries are small files in `pending/`, encrypted
+  to every member, merged into the audit log by the next save of a person and then deleted. The
+  audit view shows them before the merge.
+- `verify_backup` opens a copy read-only (passphrase or recovery key), checks each document's
+  file exists, decrypts and matches its keyed hash, and lists stray files. No audit entry, no
+  schema upgrade, no merge: the backup stays byte for byte as it was.

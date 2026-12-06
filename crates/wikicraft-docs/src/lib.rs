@@ -12,7 +12,9 @@
 //! [`worker`]), Inbox, verify, and the scanner workflow ([`scanner`], feature
 //! `scanner`). D3: types and retention rules ([`rules`]), date fields and
 //! the Due list ([`dates`], [`DocSpace::due`]), filing suggestions
-//! ([`suggest`]), `.ics` export.
+//! ([`suggest`]), `.ics` export. D7: several programs on one space
+//! ([`DocSpace::refresh`], agent audit entries in `pending/`) and read-only
+//! backup checks ([`verify_backup`]).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -38,8 +40,9 @@ pub use layout::{is_document_space, Member, SpaceInfo};
 pub use recovery::RecoverySheet;
 pub use rules::{DocType, Rules};
 pub use space::{
-    agent_tools, AgentLevel, AuditEntry, DocDates, DocSpace, DocumentSummary, DueItem, DueKind,
-    ExportReport, Flavour, ImportOutcome, MetaUpdate, NewDocument,
+    agent_tools, verify_backup, AgentLevel, AuditEntry, BackupKey, BackupReport, DocDates,
+    DocSpace, DocumentSummary, DueItem, DueKind, ExportReport, Flavour, ImportOutcome, MetaUpdate,
+    NewDocument, PENDING_DIR,
 };
 pub use suggest::Suggestion;
 pub use text::{extract, ocr_available, Extracted, TextSource};

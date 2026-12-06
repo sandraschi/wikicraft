@@ -3,11 +3,15 @@
 //! disk except by an explicit [`DocSpace::export`].
 
 mod agent;
+mod backup;
 mod business;
 mod dates_ops;
+mod guard;
 pub use agent::{agent_tools, AgentLevel, KEYRING_SERVICE};
+pub use backup::{verify_backup, BackupKey, BackupReport};
 pub use business::{ExportReport, Flavour};
 pub use dates_ops::{DocDates, DueItem, DueKind, MetaUpdate};
+pub use guard::PENDING_DIR;
 
 use crate::error::DocsError;
 use crate::keys::{self, KdfCost};
@@ -85,6 +89,10 @@ pub struct DocSpace {
     recipients: Vec<age::pq::Recipient>,
     conn: Connection,
     last_activity: Instant,
+    /// Opened for an agent: never writes `db.age` (audit goes to `pending/`).
+    read_only: bool,
+    /// What this handle last read from or wrote to `db.age`.
+    disk_mark: Option<guard::DiskMark>,
 }
 
 impl std::fmt::Debug for DocSpace {
@@ -204,6 +212,8 @@ impl DocSpace {
             recipients,
             conn,
             last_activity: Instant::now(),
+            read_only: false,
+            disk_mark: None,
         };
         space.audit("create space", None, true, "")?;
         space.save()?;
@@ -227,7 +237,7 @@ impl DocSpace {
         if identity.to_public().to_string() != m.recipient {
             return Err(DocsError::Decrypt);
         }
-        Self::open_with(root, info, m.id, identity)
+        Self::open_with(root, info, m.id, identity, false)
     }
 
     /// Unlock with the key from a recovery sheet (when a passphrase is lost).
@@ -243,7 +253,7 @@ impl DocSpace {
             .ok_or(DocsError::WrongRecoveryKey)?
             .id
             .clone();
-        let mut space = Self::open_with(root, info, m, identity)?;
+        let mut space = Self::open_with(root, info, m, identity, false)?;
         space.audit("unlock with recovery key", None, true, "")?;
         space.save()?;
         Ok(space)
@@ -254,7 +264,9 @@ impl DocSpace {
         info: SpaceInfo,
         member: String,
         identity: age::pq::Identity,
+        read_only: bool,
     ) -> Result<DocSpace, DocsError> {
+        let modified = guard::modified(root);
         let data = std::fs::read(root.join(DB_FILE))?;
         let plain = keys::decrypt_with(&identity, &data)?;
         let mut conn = Connection::open_in_memory()?;
@@ -274,8 +286,11 @@ impl DocSpace {
             recipients,
             conn,
             last_activity: Instant::now(),
+            read_only,
+            disk_mark: Some(guard::DiskMark::new(&data, modified)),
         };
-        if migrated {
+        // A read-only handle upgrades in memory only.
+        if migrated && !read_only {
             space.audit(
                 "schema upgraded",
                 None,
@@ -310,15 +325,35 @@ impl DocSpace {
     }
 
     /// Encrypt the database to every member and replace `db.age` atomically.
+    /// Refused when another program saved the space since this handle read
+    /// it ([`DocsError::Changed`]); pending agent audit entries are merged.
     pub fn save(&mut self) -> Result<(), DocsError> {
+        if self.read_only {
+            return Err(DocsError::ReadOnly);
+        }
+        self.check_unchanged()?;
+        let merged = self.merge_pending()?;
         let image = self.conn.serialize("main")?.to_vec();
         let ct = keys::encrypt_to(&self.recipients, &image)?;
-        write_atomic(&self.root.join(DB_FILE), &ct)
+        write_atomic(&self.root.join(DB_FILE), &ct)?;
+        self.disk_mark = Some(guard::DiskMark::new(&ct, guard::modified(&self.root)));
+        for path in merged {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(())
     }
 
-    /// Save and drop the decrypted state.
+    /// Save and drop the decrypted state. Every operation saves as it goes,
+    /// so when another program saved meanwhile there is nothing to keep and
+    /// the handle just closes.
     pub fn lock(mut self) -> Result<(), DocsError> {
-        self.save()
+        if self.read_only {
+            return Ok(());
+        }
+        match self.save() {
+            Err(DocsError::Changed) => Ok(()),
+            other => other,
+        }
     }
 
     /// Record that the recovery sheet was printed or stored safely.
@@ -431,6 +466,16 @@ impl DocSpace {
             "INSERT INTO audit(at, actor, action, doc_id, granted, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![now(), actor, action, doc_id, granted, detail],
         )?;
+        if self.read_only {
+            self.write_pending(&guard::PendingAudit {
+                at: now(),
+                actor: actor.to_string(),
+                action: action.to_string(),
+                doc_id: doc_id.map(str::to_string),
+                granted,
+                detail: detail.to_string(),
+            })?;
+        }
         Ok(())
     }
 
@@ -445,7 +490,7 @@ impl DocSpace {
         if !self.info.recovery_confirmed {
             return Err(DocsError::RecoveryNotConfirmed);
         }
-        self.touch();
+        self.begin()?;
         let keyed = blake3::keyed_hash(&self.hash_key()?, bytes)
             .to_hex()
             .to_string();
@@ -532,13 +577,13 @@ impl DocSpace {
 
     /// The original bytes, decrypted in memory.
     pub fn original(&mut self, id: &str) -> Result<Vec<u8>, DocsError> {
-        self.touch();
+        self.begin()?;
         let blob = self.blob_of(id)?;
         keys::decrypt_with(&self.identity, &std::fs::read(self.blob_path(&blob))?)
     }
 
     pub fn list(&mut self) -> Result<Vec<DocumentSummary>, DocsError> {
-        self.touch();
+        self.begin()?;
         let mut stmt = self.conn.prepare(
             "SELECT id, title, doc_type, owner, issuer, added_at, file_name, mime, size, inbox, doc_date
              FROM document ORDER BY added_at DESC, rowid DESC",
@@ -554,7 +599,7 @@ impl DocSpace {
 
     /// Documents linked either way as `related`.
     pub fn related(&mut self, id: &str) -> Result<Vec<DocumentSummary>, DocsError> {
-        self.touch();
+        self.begin()?;
         let mut stmt = self.conn.prepare(
             "SELECT CASE WHEN a = ?1 THEN b ELSE a END FROM link
              WHERE kind = 'related' AND (a = ?1 OR b = ?1) ORDER BY a, b",
@@ -575,7 +620,7 @@ impl DocSpace {
     /// Record that two documents belong together (policy and its invoice).
     /// Order does not matter. A document cannot link to itself.
     pub fn link_related(&mut self, a: &str, b: &str) -> Result<(), DocsError> {
-        self.touch();
+        self.begin()?;
         if a == b {
             return Err(DocsError::Config(
                 "a document cannot be related to itself".into(),
@@ -619,7 +664,7 @@ impl DocSpace {
 
     /// Full-text search over title, issuer, notes, tags and (from D2) OCR text.
     pub fn search(&mut self, query: &str) -> Result<Vec<String>, DocsError> {
-        self.touch();
+        self.begin()?;
         let mut stmt = self.conn.prepare(
             "SELECT d.id FROM document_fts f JOIN document d ON d.rowid = f.rowid
              WHERE document_fts MATCH ?1 ORDER BY rank",
@@ -669,7 +714,7 @@ impl DocSpace {
 
     /// Documents whose text has not been extracted yet (D2 queue).
     pub fn needs_text(&mut self) -> Result<Vec<String>, DocsError> {
-        self.touch();
+        self.begin()?;
         let mut stmt = self
             .conn
             .prepare("SELECT id FROM document WHERE text_source IS NULL ORDER BY rowid")?;
@@ -679,7 +724,7 @@ impl DocSpace {
 
     /// Store extracted text and page count, and update the search index.
     pub fn apply_text(&mut self, id: &str, ex: &Extracted) -> Result<(), DocsError> {
-        self.touch();
+        self.begin()?;
         let rowid: i64 = self
             .conn
             .query_row("SELECT rowid FROM document WHERE id = ?1", [id], |r| {
@@ -747,7 +792,7 @@ impl DocSpace {
 
     /// The document's text and where it came from (`None` = not extracted yet).
     pub fn text(&mut self, id: &str) -> Result<(String, Option<String>), DocsError> {
-        self.touch();
+        self.begin()?;
         self.conn
             .query_row(
                 "SELECT text, text_source FROM document WHERE id = ?1",
@@ -760,7 +805,7 @@ impl DocSpace {
 
     /// Move a document out of the Inbox (filed).
     pub fn file(&mut self, id: &str) -> Result<(), DocsError> {
-        self.touch();
+        self.begin()?;
         let n = self
             .conn
             .execute("UPDATE document SET inbox = 0 WHERE id = ?1", [id])?;
@@ -797,6 +842,20 @@ impl DocSpace {
                 detail: r.get(5)?,
             })
         })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        let mut log: Vec<AuditEntry> = rows.collect::<Result<_, _>>()?;
+        if !self.read_only {
+            // Agent entries not merged yet; the next save merges them.
+            for (_, e) in self.read_pending() {
+                log.push(AuditEntry {
+                    at: e.at,
+                    actor: e.actor,
+                    action: e.action,
+                    doc_id: e.doc_id,
+                    granted: e.granted,
+                    detail: e.detail,
+                });
+            }
+        }
+        Ok(log)
     }
 }

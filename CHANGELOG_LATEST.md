@@ -1,4 +1,35 @@
-## Unreleased
+## WikiCraft v0.4.0 (2026-12-07)
+
+Document spaces (Tier 7) and skins (Tier 6), plus everything listed under the earlier
+unreleased notes below.
+
+- Document spaces: new crate `wikicraft-docs`. Scanned and digital papers kept encrypted at
+  rest (age post-quantum keys, each member's key wrapped under their passphrase), a printable
+  recovery sheet, members, import, Inbox, PDF text layer and Tesseract OCR (German and English),
+  full-text search, document types with retention rules (Austrian BAO as data; check with your
+  Steuerberater), dates, the Due board, reminders, `.ics` export and filing suggestions.
+- Window: Documents, Due and Audit tabs, lock screen and idle lock, scan dialog for WIA scanners
+  (prescan, scan area, pages), `[[doc:<id>]]` links from wiki pages. CLI: `wikicraft-mcp docs ...`.
+- Agent access, off by default: the key can be remembered in Windows Credential Manager; the
+  user picks Off, Dates, Metadata or Content; five read-only MCP tools `wiki_docs_*`; every agent
+  call is in the audit log.
+- Business spaces: `docs create --business`, `remove-member` (re-encrypts everything without
+  them), `retention`, and the Steuerberater export `export-year` (readable copies plus an
+  `index.csv` for Excel).
+- Hardening: the window, the CLI and the MCP server can have one space open at the same time.
+  Each operation picks up the others' changes first, a save never overwrites a change it has not
+  seen, and agents never write the database (their audit entries wait in `pending/`).
+- `docs verify-backup FOLDER` checks a backup copy without changing it (every document decrypts
+  and matches); works with the passphrase or the recovery sheet (`--recovery-file`).
+- `docs ocr` shows whether OCR works. The setup.exe installs the OCR models in `tessdata\` beside
+  the program; for the bare exes, `deu.traineddata` and `eng.traineddata` are separate downloads
+  (put them in a `tessdata` folder next to the exe).
+- Skins: opt-in craft skins and the Archive Paper skins in View > Skin; Day and Night follow the
+  light partner.
+- WikiCraft no longer has a built-in path to `mcp-central-docs`; set `WIKICRAFT_MCD_ROOT` or keep
+  it as a sibling folder.
+
+## Earlier unreleased notes (now in v0.4.0)
 
 - Vault spaces V2: MCP tools `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav` (memops `adn_*` argument shape; 20 tools in all). `--adn-aliases` also offers them as `adn_notes`, `adn_search`, `adn_nav`. Writing: write, edit (append, prepend, replace_section, find_replace), delete to `.trash`, move, quick, daily; refused while the vault is read-only. `mcp` and `serve` watch registered vaults (`WIKICRAFT_NO_WATCH=1` to skip).
 - Vault index schema v2 (path-derived permalinks); older indexes are rebuilt on open. Fixes: several processes opening a new index at once no longer wreck it; a sync no longer drops a note written by another process while it waited; busy timeout 30 s.

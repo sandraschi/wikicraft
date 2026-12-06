@@ -69,6 +69,17 @@ pub enum DocsCmd {
     Export { id: String, dest: PathBuf },
     /// Decrypt every file of the space (or of a backup copy) to prove it is readable.
     Verify,
+    /// Check a backup copy of a space without changing it: every document
+    /// decrypts and is unchanged. Uses --member and the passphrase, or the
+    /// recovery key from --recovery-file (the saved sheet or a text file).
+    VerifyBackup {
+        /// Folder of the backup copy.
+        path: PathBuf,
+        #[arg(long)]
+        recovery_file: Option<PathBuf>,
+    },
+    /// Show whether OCR works and where the models (tessdata) are.
+    Ocr,
     /// Show the audit log.
     Audit,
     /// List the document types and their retention rules.
@@ -238,6 +249,27 @@ fn unlock(root: &Path, member: Option<&str>) -> Result<DocSpace, String> {
     };
     let p = passphrase(&format!("Passphrase for {} ({member}): ", info.name))?;
     DocSpace::unlock(root, &member, &p).map_err(|e| e.to_string())
+}
+
+fn pick_member(info: &wikicraft_docs::SpaceInfo, member: Option<&str>) -> Result<String, String> {
+    match member {
+        Some(m) => Ok(m.to_string()),
+        None if info.members.len() == 1 => Ok(info.members[0].id.clone()),
+        None => {
+            let ids: Vec<&str> = info.members.iter().map(|m| m.id.as_str()).collect();
+            Err(format!(
+                "several members ({}); pass --member",
+                ids.join(", ")
+            ))
+        }
+    }
+}
+
+/// The recovery key in a file: the saved HTML sheet or plain text.
+fn recovery_key_in(text: &str) -> Option<String> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .find(|t| t.starts_with("AGE-SECRET-KEY-"))
+        .map(str::to_string)
 }
 
 fn write_sheet(path: &Path, sheet: &wikicraft_docs::RecoverySheet) -> Result<(), String> {
@@ -487,6 +519,59 @@ fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, S
             Ok(
                 json!({"message": format!("All {n} document file(s) and the database decrypt correctly.")}),
             )
+        }
+        DocsCmd::VerifyBackup {
+            path,
+            recovery_file,
+        } => {
+            use wikicraft_docs::{verify_backup, BackupKey};
+            let report = match recovery_file {
+                Some(f) => {
+                    let text =
+                        std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+                    let key = recovery_key_in(&text)
+                        .ok_or("no recovery key (AGE-SECRET-KEY-...) in that file")?;
+                    verify_backup(&path, BackupKey::Recovery(&key))
+                }
+                None => {
+                    let info = wikicraft_docs::SpaceInfo::load(&path).map_err(err)?;
+                    let m = pick_member(&info, member)?;
+                    let p = passphrase(&format!("Passphrase for {} ({m}): ", info.name))?;
+                    verify_backup(
+                        &path,
+                        BackupKey::Passphrase {
+                            member: &m,
+                            passphrase: &p,
+                        },
+                    )
+                }
+            }
+            .map_err(err)?;
+            if !report.is_ok() {
+                return Err(format!(
+                    "Backup has problems: {} of {} document(s) readable; missing {:?}; damaged {:?}.",
+                    report.readable, report.documents, report.missing, report.damaged
+                ));
+            }
+            Ok(json!({
+                "message": format!("Backup is good: all {} document(s) decrypt and match. Nothing was written to it.", report.documents),
+                "space": report.space,
+                "stray_files": report.orphans.len(),
+                "agent_entries_not_merged": report.pending_audit,
+            }))
+        }
+        DocsCmd::Ocr => {
+            let dir = wikicraft_docs::text::tessdata_dir();
+            Ok(json!({
+                "available": wikicraft_docs::ocr_available(),
+                "languages": "deu+eng",
+                "models": dir.map(|d| d.display().to_string()),
+                "message": if wikicraft_docs::ocr_available() {
+                    "OCR is ready."
+                } else {
+                    "OCR models not found: put deu.traineddata and eng.traineddata in a tessdata folder beside wikicraft-mcp.exe (the setup.exe does this)."
+                },
+            }))
         }
         DocsCmd::Audit => {
             let s = unlock(root, member)?;

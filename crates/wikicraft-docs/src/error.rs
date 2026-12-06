@@ -28,6 +28,10 @@ pub enum DocsError {
     Config(String),
     #[error("Confirm that the recovery sheet was kept before adding documents")]
     RecoveryNotConfirmed,
+    #[error("This space was opened read-only (agent access)")]
+    ReadOnly,
+    #[error("Another WikiCraft program changed this space at the same moment; nothing was overwritten. Please try again.")]
+    Changed,
     #[error("Space schema {found} is newer than this WikiCraft supports ({supported})")]
     SchemaTooNew { found: u32, supported: u32 },
 }

@@ -106,7 +106,7 @@ impl DocSpace {
             .set_password(text.expose_secret())
             .map_err(|e| DocsError::Config(format!("credential store: {e}")))?;
         self.audit("key remembered on this PC", None, true, "")?;
-        self.save()
+        self.commit()
     }
 
     /// Remove the remembered key (if any).
@@ -117,7 +117,7 @@ impl DocSpace {
             Err(e) => return Err(DocsError::Config(format!("credential store: {e}"))),
         }
         self.audit("remembered key removed", None, true, "")?;
-        self.save()
+        self.commit()
     }
 
     /// True when a key for this member of the space is remembered.
@@ -152,7 +152,8 @@ impl DocSpace {
             if identity.to_public().to_string() != recipient {
                 return Err(DocsError::WrongRecoveryKey);
             }
-            return Self::open_with(root, info, m, identity);
+            // Agents read only: no write to db.age, audit goes to pending/.
+            return Self::open_with(root, info, m, identity, true);
         }
         Err(DocsError::NotFound(
             "no remembered key for this space (turn on \"Remember on this PC\")".into(),
@@ -176,7 +177,7 @@ impl DocSpace {
                     false,
                     "unknown tool",
                 );
-                let _ = self.save();
+                let _ = self.commit();
                 return Err(format!("unknown document tool: {other}"));
             }
         };
@@ -188,7 +189,7 @@ impl DocSpace {
                 false,
                 level.as_str(),
             );
-            let _ = self.save();
+            let _ = self.commit();
             return Err(format!(
                 "Not allowed: this space allows agents level '{}', {tool} needs '{}'. Only the user can change it, in WikiCraft or with `wikicraft-mcp docs agent --level`.",
                 level.as_str(),
@@ -205,7 +206,7 @@ impl DocSpace {
             level.as_str(),
         )
         .map_err(|e| e.to_string())?;
-        self.save().map_err(|e| e.to_string())?;
+        self.commit().map_err(|e| e.to_string())?;
         result
     }
 

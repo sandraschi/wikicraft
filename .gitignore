@@ -7,3 +7,5 @@
 .DS_Store
 Thumbs.db
 target/
+# backup folders other agent sessions leave behind
+/.bak-*/

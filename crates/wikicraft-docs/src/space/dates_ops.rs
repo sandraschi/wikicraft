@@ -131,7 +131,7 @@ impl DocSpace {
     /// Store all date fields, then recompute the retention end from the type
     /// unless the user set it.
     pub fn set_dates(&mut self, id: &str, d: &DocDates) -> Result<(), DocsError> {
-        self.touch();
+        self.begin()?;
         self.ensure_doc(id)?;
         self.conn.execute(
             "UPDATE document SET doc_date = ?1, valid_from = ?2, expires_on = ?3, renew_on = ?4,
@@ -157,7 +157,7 @@ impl DocSpace {
     }
 
     pub fn update_meta(&mut self, id: &str, u: &MetaUpdate) -> Result<(), DocsError> {
-        self.touch();
+        self.begin()?;
         let rowid = self.ensure_doc(id)?;
         if let Some(t) = &u.title {
             self.conn.execute(
@@ -251,7 +251,7 @@ impl DocSpace {
     /// Everything dated from 30 days ago up to `horizon_days` ahead, plus
     /// every passed retention end, sorted by date.
     pub fn due(&mut self, today: NaiveDate, horizon_days: i64) -> Result<Vec<DueItem>, DocsError> {
-        self.touch();
+        self.begin()?;
         let rules = Rules::built_in()?;
         let rows: Vec<(String, String, Option<String>)> = {
             let mut st = self

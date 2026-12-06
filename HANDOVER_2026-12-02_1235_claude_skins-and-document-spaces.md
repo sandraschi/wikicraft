@@ -150,3 +150,18 @@ crates.io before writing anything an existing crate does, git and gh done by the
   still embeds the build machine path (craft-biz wide, not fixed here).
 - Next: D7 (hardening, backup verify, docs, release with deu/eng tessdata, NSIS setup.exe).
   Still open: golden screenshots (GPU), the real-scan OCR accuracy check, the D2s tick.
+
+## Update 2026-12-07: D7 done, v0.4.0 (Claude)
+
+- `space/guard.rs`: several programs on one space (reload before each operation, save refused
+  with `DocsError::Changed` when `db.age` changed unseen, agents read-only with audit entries in
+  `pending/`). `space/backup.rs`: read-only `verify_backup`. CLI `docs verify-backup`, `docs ocr`.
+  5 tests in `tests/hardening.rs`.
+- Release: version 0.4.0. `scripts/release.ps1` stages `tessdata\` (deu, eng from
+  `WIKICRAFT_TESSDATA` or the tesseract-rs cache), smoke-tests that a copied CLI finds them, puts
+  them in the portable zip, the setup.exe (new optional `EXTRA_DIR`/`EXTRA_NAME` in
+  `installer/craft-installer.nsi`) and uploads the two `.traineddata` files as plain assets.
+  The NSIS change is generic; the mcd craft-app template could take it too (not done here).
+- `.gitignore` now ignores `/.bak-*/` folders left by other sessions.
+- Still open: golden screenshots (GPU), the real-scan OCR accuracy check, window UI for D6
+  (members, flavour, export), the D2s tick, the `bookend` build-path issue (craft-biz wide).

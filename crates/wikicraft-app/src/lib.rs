@@ -3,6 +3,7 @@
 
 mod docs_ui;
 pub mod menus;
+mod vault_ui;
 
 use craft_biz::bus::Bus;
 use craft_biz_ui::bookend::{self, Bar, Spec};

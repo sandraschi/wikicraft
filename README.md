@@ -113,6 +113,25 @@ When launched with `wikicraft-mcp mcp`, the server exposes these 17 wiki tools o
 | `wiki_site_export` | `out_dir` | Exports pages and ADRs to a standalone static HTML website. |
 | `wiki_inbox_drain` | none | Acknowledges and clears pending signals in the wiki event bus inbox. |
 
+## Document spaces (v0.4.0)
+
+Encrypted papers beside the wiki: Meldezettel, policies, contracts, invoices. Originals, text and
+the metadata database are encrypted at rest (age post-quantum keys); a printed recovery sheet
+opens the space if a passphrase is lost. Import or scan (WIA scanners), OCR in German and English,
+search, document types with retention rules, a Due board for deadlines and notice periods,
+reminders, `.ics` export, business spaces with members and a Steuerberater export. Agents see
+nothing unless the user allows a level (Off, Dates, Metadata, Content); every access is audited.
+
+```powershell
+wikicraft-mcp docs create Haushalt --member Joe --recovery-out sheet.html
+wikicraft-mcp docs confirm-recovery
+wikicraft-mcp docs import scan.pdf --title "Haushalt Polizze"
+wikicraft-mcp docs due
+wikicraft-mcp docs verify-backup E:\Backup\docspaces\default
+```
+
+Design: `docs/specs/2026-12-02-document-spaces-design.md`. Window: View > Documents.
+
 ## Vault spaces (V2: MCP tools, writing, watcher)
 
 A vault is a folder of markdown notes that stays the source of truth. WikiCraft keeps a

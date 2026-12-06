@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    wikicraft release: gates, release build, smoke, exes + launcher zip + NSIS installer + mcpb bundle, checksums.
+    wikicraft release: gates, release build, smoke, exes + OCR models + launcher zip + NSIS installer + mcpb bundle, checksums.
 
 .DESCRIPTION
     Pure-Rust egui + MCP release pipeline. Ships as plain executables,
@@ -104,6 +104,29 @@ Write-Phase 'Phase 3: artifacts'
 if (Test-Path $Dist) { Remove-Item $Dist -Recurse -Force }
 New-Item -ItemType Directory -Force $Dist | Out-Null
 
+# OCR models (deu, eng): installed as tessdata\ beside the exe, and uploaded as plain files for
+# people who take the bare exes. Source: WIKICRAFT_TESSDATA or the tesseract-rs build cache.
+$TessSrc = if ($env:WIKICRAFT_TESSDATA) { $env:WIKICRAFT_TESSDATA } else { Join-Path $env:APPDATA 'tesseract-rs\tessdata' }
+$TessStage = Join-Path $Dist 'tessdata'
+New-Item -ItemType Directory -Force $TessStage | Out-Null
+foreach ($l in 'deu', 'eng') {
+    $m = Join-Path $TessSrc "$l.traineddata"
+    if (-not (Test-Path $m)) { Fail "OCR model $l.traineddata not found in $TessSrc (set WIKICRAFT_TESSDATA)" }
+    Copy-Item $m $TessStage
+}
+[IO.File]::WriteAllText((Join-Path $TessStage 'README.txt'), "Tesseract OCR models (deu, eng) from the tesseract-ocr project (github.com/tesseract-ocr), Apache License 2.0.`nWikiCraft looks for this tessdata folder beside wikicraft.exe and wikicraft-mcp.exe.`n", (New-Object Text.UTF8Encoding $false))
+
+# Smoke: a copy of the CLI beside tessdata\ finds the models there (build cache hidden).
+$ocrDir = Join-Path $Dist 'ocr-smoke'
+New-Item -ItemType Directory -Force $ocrDir | Out-Null
+Copy-Item $cli $ocrDir
+Copy-Item $TessStage (Join-Path $ocrDir 'tessdata') -Recurse
+$savedAppData = $env:APPDATA; $env:APPDATA = $ocrDir
+try { $ocr = & (Join-Path $ocrDir (Split-Path -Leaf $cli)) --json docs ocr | ConvertFrom-Json } finally { $env:APPDATA = $savedAppData }
+Remove-Item $ocrDir -Recurse -Force
+if (-not $ocr.available) { Fail 'OCR smoke: the models beside the exe were not found' }
+Write-Ok "OCR models staged and found beside the exe"
+
 $assets = @()
 foreach ($f in $app, $cli) {
     $dst = Join-Path $Dist (Split-Path -Leaf $f)
@@ -114,7 +137,7 @@ foreach ($f in $app, $cli) {
 
 # Launcher portable zip: {id}-{version}-windows-x64-portable.zip
 $zip = Join-Path $Dist "$RepoName-$Version-windows-x64-portable.zip"
-Compress-Archive -Path $app, $cli -DestinationPath $zip -Force
+Compress-Archive -Path $app, $cli, $TessStage -DestinationPath $zip -Force
 Write-Ok "launcher zip: $(Split-Path -Leaf $zip)"
 $assets += $zip
 
@@ -127,6 +150,7 @@ if (-not $SkipInstaller) {
         '/DPRODUCT_NAME=WikiCraft' "/DPRODUCT_ID=$RepoName" "/DPRODUCT_VERSION=$Version" `
         '/DAPP_EXE=wikicraft.exe' '/DCLI_EXE=wikicraft-mcp.exe' `
         "/DBIN_DIR=$(Join-Path $RepoRoot 'target\release')" "/DSRC_DIR=$RepoRoot" "/DOUT_FILE=$setup" `
+        "/DEXTRA_DIR=$TessStage" '/DEXTRA_NAME=tessdata' `
         (Join-Path $RepoRoot 'installer\craft-installer.nsi')
     Need $LASTEXITCODE 'makensis'
     Write-Ok "installer: $(Split-Path -Leaf $setup) ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)"
@@ -148,6 +172,8 @@ if (-not $SkipMcpb) {
     Write-Ok "mcpb: $([math]::Round((Get-Item $mcpb).Length / 1MB, 1)) MB"
     $assets += $mcpb
 }
+
+foreach ($l in 'deu', 'eng') { $assets += Join-Path $TessStage "$l.traineddata" }
 
 $sums = foreach ($a in $assets) { "{0}  {1}" -f (Get-FileHash $a -Algorithm SHA256).Hash.ToLower(), (Split-Path -Leaf $a) }
 $sumFile = Join-Path $Dist 'SHA256SUMS.txt'
