@@ -134,3 +134,19 @@ crates.io before writing anything an existing crate does, git and gh done by the
 - Next: D4, the desktop UI (Documents view, lock screen and idle lock, viewer on a neutral frame,
   Due board, audit log, scan dialog with visual prescan and dragged area, drag and drop, watched
   folder, toasts from `reminders()`). The real-scan OCR check from D0 is still open.
+
+## Update 2026-12-06: D4, D5, D6 (Claude)
+
+- D4 (desktop UI) was built by another session and committed by Claude as d53843f after fmt,
+  clippy, tests and a smoke run were green.
+- D5 (9609670): agent access via a key remembered in Windows Credential Manager (`keyring`),
+  `AgentLevel` Off/Dates/Metadata/Content in the encrypted db, stdio-only tools
+  `wiki_docs_status|list|due|show|read`, every call audited as `agent`. 7 tests in `tests/agent.rs`.
+- D6: `space/business.rs` (`Flavour`, `remove_member`, `retention`, `export_year`), CLI
+  `create --business | flavour | remove-member | retention | export-year`. 4 tests in `tests/business.rs`.
+  No window UI for these yet.
+- Portability: `locate_mcd_root` no longer hardcodes `d:\Dev\repos\mcp-central-docs`; it reads
+  `WIKICRAFT_MCD_ROOT` then looks for sibling folders. `bookend::repo_docs(env!("CARGO_MANIFEST_DIR"))`
+  still embeds the build machine path (craft-biz wide, not fixed here).
+- Next: D7 (hardening, backup verify, docs, release with deu/eng tessdata, NSIS setup.exe).
+  Still open: golden screenshots (GPU), the real-scan OCR accuracy check, the D2s tick.

@@ -115,3 +115,12 @@ Metadata, Content) and switch on "Remember on this PC" so the MCP server can ope
 Remembering the key means anyone signed in to this Windows account can open the space without
 the passphrase. Agents only read; each access is in the Audit log as `agent`. The same on the
 CLI: `wikicraft-mcp docs agent --level dates` and `wikicraft-mcp docs remember on`.
+
+## Business spaces and the Steuerberater export
+
+A space created with `wikicraft-mcp docs create NAME --business` (or switched with `docs flavour business`)
+is meant for a small firm with several members. `docs remove-member ID` takes a member out and
+re-encrypts everything without them; copies they made before stay readable with their old key.
+`docs retention --days 365` lists retention ends. `docs export-year 2025 --dest FOLDER [--type Eingangsrechnung]`
+writes READABLE copies to `FOLDER\2025\<type>\` with an `index.csv` for Excel. Hand the folder to
+the Steuerberater, then delete it. These are CLI only for now.

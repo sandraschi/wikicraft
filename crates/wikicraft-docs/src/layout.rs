@@ -40,6 +40,14 @@ pub struct SpaceInfo {
     /// False until the creator confirms the recovery sheet was printed or stored.
     pub recovery_confirmed: bool,
     pub members: Vec<Member>,
+    /// `personal` (household) or `business` (with SMBCraft). Spaces created
+    /// before D6 have no entry and are personal.
+    #[serde(default = "personal")]
+    pub flavour: String,
+}
+
+fn personal() -> String {
+    "personal".to_string()
 }
 
 impl SpaceInfo {

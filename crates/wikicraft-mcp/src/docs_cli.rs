@@ -21,6 +21,9 @@ pub enum DocsCmd {
         /// Where to write the printable recovery sheet. Print it, then delete the file.
         #[arg(long)]
         recovery_out: PathBuf,
+        /// A business space (with SMBCraft) instead of a household one.
+        #[arg(long)]
+        business: bool,
     },
     /// Confirm that the recovery sheet was printed or stored. Required before adding documents.
     ConfirmRecovery,
@@ -70,6 +73,24 @@ pub enum DocsCmd {
     Audit,
     /// List the document types and their retention rules.
     Types,
+    /// Remove a member (a staff member who left); everything is re-encrypted without them.
+    RemoveMember { member_id: String },
+    /// Set the space's flavour: personal or business.
+    Flavour { flavour: String },
+    /// Retention ends in the next N days, and those that have passed (may be destroyed).
+    Retention {
+        #[arg(long, default_value_t = 365)]
+        days: i64,
+    },
+    /// Readable copies of one year's documents for the Steuerberater, with index.csv.
+    ExportYear {
+        year: i32,
+        #[arg(long)]
+        dest: PathBuf,
+        /// Only these document types (repeat --type); default: all.
+        #[arg(long = "type")]
+        types: Vec<String>,
+    },
     /// What AI agents (MCP) may see: off, dates, metadata or content. Your passphrase is needed.
     Agent {
         #[arg(long)]
@@ -298,10 +319,16 @@ fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, S
             name,
             member,
             recovery_out,
+            business,
         } => {
             let p = new_passphrase()?;
-            let (space, sheet) =
+            let (mut space, sheet) =
                 DocSpace::create(root, &name, &member, &p, KdfCost::default()).map_err(err)?;
+            if business {
+                space
+                    .set_flavour(wikicraft_docs::Flavour::Business)
+                    .map_err(err)?;
+            }
             write_sheet(&recovery_out, &sheet)?;
             space.lock().map_err(err)?;
             Ok(json!({
@@ -504,6 +531,45 @@ fn run_inner(cmd: DocsCmd, root: &Path, member: Option<&str>) -> Result<Value, S
             };
             s.lock().map_err(err)?;
             Ok(json!({ "message": msg }))
+        }
+        DocsCmd::RemoveMember { member_id } => {
+            let mut s = unlock(root, member)?;
+            s.remove_member(&member_id).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": format!("{member_id} removed; every document was re-encrypted without them."),
+                "note": "Copies or backups they made before today stay readable with their old key.",
+            }))
+        }
+        DocsCmd::Flavour { flavour } => {
+            let f = wikicraft_docs::Flavour::parse(&flavour)
+                .ok_or_else(|| format!("personal or business, not {flavour}"))?;
+            let mut s = unlock(root, member)?;
+            s.set_flavour(f).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({"message": format!("Space is now {}.", f.as_str())}))
+        }
+        DocsCmd::Retention { days } => {
+            let mut s = unlock(root, member)?;
+            let items = s
+                .retention(wikicraft_docs::dates::today(), days)
+                .map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": format!("{} retention end(s). Past ones may be destroyed; WikiCraft never deletes. Check with your Steuerberater.", items.len()),
+                "due": due_json(&items),
+            }))
+        }
+        DocsCmd::ExportYear { year, dest, types } => {
+            let mut s = unlock(root, member)?;
+            let filter = (!types.is_empty()).then_some(types.as_slice());
+            let rep = s.export_year(year, filter, &dest).map_err(err)?;
+            s.lock().map_err(err)?;
+            Ok(json!({
+                "message": format!("Exported {} READABLE file(s) for {year}. Hand them over, then delete the folder.", rep.files.len()),
+                "folder": rep.dir.display().to_string(),
+                "index": rep.index.display().to_string(),
+            }))
         }
         DocsCmd::Types => {
             let rules = wikicraft_docs::Rules::built_in().map_err(err)?;

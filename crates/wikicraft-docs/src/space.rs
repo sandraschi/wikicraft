@@ -3,8 +3,10 @@
 //! disk except by an explicit [`DocSpace::export`].
 
 mod agent;
+mod business;
 mod dates_ops;
 pub use agent::{agent_tools, AgentLevel, KEYRING_SERVICE};
+pub use business::{ExportReport, Flavour};
 pub use dates_ops::{DocDates, DueItem, DueKind, MetaUpdate};
 
 use crate::error::DocsError;
@@ -183,6 +185,7 @@ impl DocSpace {
                 display_name: member_name.to_string(),
                 recipient: identity.to_public().to_string(),
             }],
+            flavour: "personal".to_string(),
         };
         let conn = Connection::open_in_memory()?;
         harden(&conn)?;

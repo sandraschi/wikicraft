@@ -490,12 +490,16 @@ impl WikiCraftApp {
     }
 }
 
+/// The mcp-central-docs checkout, for the GitHub Wiki sync: `$WIKICRAFT_MCD_ROOT`, else a
+/// sibling folder of the working directory. No machine-specific default: other users do not
+/// have Sandra's drive layout.
 fn locate_mcd_root() -> Option<PathBuf> {
-    let candidates = [
-        PathBuf::from(r"d:\Dev\repos\mcp-central-docs"),
-        PathBuf::from("../mcp-central-docs"),
-        PathBuf::from("../../mcp-central-docs"),
-    ];
+    let mut candidates: Vec<PathBuf> = std::env::var_os("WIKICRAFT_MCD_ROOT")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    candidates.push(PathBuf::from("../mcp-central-docs"));
+    candidates.push(PathBuf::from("../../mcp-central-docs"));
     for c in &candidates {
         if c.is_dir() {
             return Some(c.clone());

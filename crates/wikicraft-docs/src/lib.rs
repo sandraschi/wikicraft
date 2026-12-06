@@ -39,7 +39,7 @@ pub use recovery::RecoverySheet;
 pub use rules::{DocType, Rules};
 pub use space::{
     agent_tools, AgentLevel, AuditEntry, DocDates, DocSpace, DocumentSummary, DueItem, DueKind,
-    ImportOutcome, MetaUpdate, NewDocument,
+    ExportReport, Flavour, ImportOutcome, MetaUpdate, NewDocument,
 };
 pub use suggest::Suggestion;
 pub use text::{extract, ocr_available, Extracted, TextSource};
