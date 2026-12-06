@@ -24,7 +24,3 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 wikicraft-core = { path = "../wikicraft-core" }
 wikicraft-docs = { path = "../wikicraft-docs" }
 wikicraft-store = { path = "../wikicraft-store" }
-wikicraft-vault = { path = "../wikicraft-vault" }
-
-[dev-dependencies]
-tempfile = "3.27.0"
