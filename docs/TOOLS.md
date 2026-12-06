@@ -4,6 +4,9 @@ WikiCraft exposes 17 Model Context Protocol (MCP) tools over stdio JSON-RPC, HTT
 
 ## MCP Tools (17 Tools)
 
+These are the wiki tools. The server lists 25 tools in all: these 17, the 3 vault tools and the
+5 read-only document-space tools further down; 28 when started with `--adn-aliases`.
+
 | Tool | Parameters | Description |
 |---|---|---|
 | `wiki_status` | none | Reports database health, page counts, ADR counts, and link counts. |
@@ -56,7 +59,8 @@ wikicraft-mcp site-export "./dist/site"
 
 ## Vault tools (3, plus 3 optional aliases)
 
-Since 2026-12-03 the server also has three vault tools, so it lists 20 tools in total. They take
+Since 2026-12-03 the server also has three vault tools (20 tools then; 25 since the document-space
+tools of 2026-12-06). They take
 the memops argument shape: one argument `op` holding `operation` and its fields (flat arguments
 are accepted too). `project` names the vault; without it the default vault is used. Every
 result is `{"success": true, "operation": ..., "summary": ..., "result": {...}}`.

@@ -33,7 +33,7 @@ Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH)
 - **High-Contrast Desktop Workstation (`egui 0.37`):** Built with `craft-biz-ui` high-contrast tokens (WCAG 7:1 compliant), Dark/Light theme switching, structured markdown reader, live page editor, and sidebar search filter.
 - **1-Click Fleet Documentation Ingestion:** Ingest curated `mcp-central-docs` sections (`Standards`, `Patterns`, `Operations`, `Troubleshooting`, `Architecture`) or any local folder into SQLite WAL + FTS5 in seconds.
 - **Bootstrap Seed:** One-click `🌱 Seed Demo` button to populate sample architecture docs and ADRs instantly.
-- **Dual Surface:** Native desktop app (`wikicraft`) for human operators + stdio & HTTP JSON-RPC MCP server (`wikicraft-mcp`) with 17 tools for autonomous AI coding agents.
+- **Dual Surface:** Native desktop app (`wikicraft`) for human operators + stdio & HTTP JSON-RPC MCP server (`wikicraft-mcp`) with 25 tools (17 wiki, 3 vault, 5 read-only document-space tools; 28 with `--adn-aliases`) for autonomous AI coding agents.
 - **Static Site Export (`site-export`):** Generates standalone static HTML websites ready for GitHub Pages (`gh-pages`) with responsive WCAG 7:1 dark/light stylesheet, client search filter, and ADR matrix.
 - **Dual Transport Gateway (HTTP + MCP on port 11261):** Concurrent HTTP server with `/health`, `/api/status`, `/api/pages`, `/api/adrs`, `/api/search?q=...`, and `/mcp` endpoints.
 - **Live Filesystem Watcher:** Background directory watcher (`wikicraft-mcp watch <dir>`) auto-ingesting modified and newly created markdown files in real-time.
@@ -91,7 +91,7 @@ wikicraft-mcp mcp
 
 ## MCP Server Tools (17)
 
-When launched with `wikicraft-mcp mcp`, the server exposes 17 tools over JSON-RPC stdio:
+When launched with `wikicraft-mcp mcp`, the server exposes these 17 wiki tools over JSON-RPC stdio, plus the 3 vault tools and 5 document-space tools described below and in `docs/TOOLS.md` (25 in all):
 
 | Tool | Parameters | Description |
 |---|---|---|
@@ -154,4 +154,5 @@ Since V2 (2026-12-03) agents reach vaults over MCP:
 
 Not built yet: the vault view in the desktop app, semantic search (`rag` answers from full text
 for now), the cutover from memops. The wiki tools and the wiki itself are unchanged; the server
-now lists 20 tools.
+now lists 25 tools (with the five read-only document-space tools added in Tier 7 D5), or 28 with
+`--adn-aliases`.
