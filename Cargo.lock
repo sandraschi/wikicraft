@@ -6174,9 +6174,11 @@ dependencies = [
  "craft-biz-ui",
  "eframe",
  "egui",
+ "image",
  "serde",
  "serde_json",
  "wikicraft-core",
+ "wikicraft-docs",
  "wikicraft-store",
 ]
 

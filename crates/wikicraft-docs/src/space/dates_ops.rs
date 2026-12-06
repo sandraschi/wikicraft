@@ -90,7 +90,7 @@ fn date_col(v: Option<String>) -> Option<NaiveDate> {
 }
 
 impl DocSpace {
-    fn ensure_doc(&self, id: &str) -> Result<i64, DocsError> {
+    pub(super) fn ensure_doc(&self, id: &str) -> Result<i64, DocsError> {
         self.conn
             .query_row("SELECT rowid FROM document WHERE id = ?1", [id], |r| {
                 r.get(0)

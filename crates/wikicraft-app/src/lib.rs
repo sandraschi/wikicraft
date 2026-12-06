@@ -1,6 +1,7 @@
 //! `wikicraft-app`: Native eframe/egui desktop studio for WikiCraft.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod docs_ui;
 pub mod menus;
 
 use craft_biz::bus::Bus;
@@ -20,6 +21,9 @@ pub enum WikiView {
     Adrs,
     Search,
     Graph,
+    Documents,
+    Due,
+    Audit,
 }
 
 type View = WikiView;
@@ -66,6 +70,7 @@ pub struct WikiCraftApp {
     appearance_file: PathBuf,
     /// View > Skin > Skin Settings drawer (frame, backdrop, intensity).
     show_skin_bar: bool,
+    docs: docs_ui::DocsUi,
 }
 
 /// WikiCraft's own appearance choice, kept beside `ui.json`. Skins are
@@ -210,6 +215,7 @@ impl WikiCraftApp {
             appearance,
             appearance_file,
             show_skin_bar: false,
+            docs: docs_ui::DocsUi::new(),
         };
         app.reload();
         if app.stats.page_count == 0 {
@@ -553,6 +559,9 @@ impl WikiCraftApp {
                 View::Adrs => 1,
                 View::Search => 2,
                 View::Graph => 3,
+                View::Documents => 4,
+                View::Due => 5,
+                View::Audit => 6,
             },
             has_page: self.selected_page.is_some(),
             editing: self.is_editing,
@@ -620,6 +629,14 @@ impl WikiCraftApp {
             "view.adrs" => self.view = View::Adrs,
             "view.search" => self.view = View::Search,
             "view.graph" => self.view = View::Graph,
+            "view.documents" => self.view = View::Documents,
+            "view.due" => self.view = View::Due,
+            "view.audit" => self.view = View::Audit,
+            "file.import_docs" => {
+                self.view = View::Documents;
+                self.docs.request_import();
+            }
+            "cmd.docs_lock" => self.docs.lock_all(),
             "view.import_drawer" => self.show_import_bar = !self.show_import_bar,
             "view.gh_drawer" => self.show_gh_wiki_bar = !self.show_gh_wiki_bar,
             "view.export_drawer" => self.show_export_bar = !self.show_export_bar,
@@ -856,6 +873,24 @@ impl WikiCraftApp {
                 .clicked()
             {
                 self.view = View::Graph;
+            }
+            if ui
+                .selectable_label(self.view == View::Documents, "Documents")
+                .clicked()
+            {
+                self.view = View::Documents;
+            }
+            if ui
+                .selectable_label(self.view == View::Due, "Due")
+                .clicked()
+            {
+                self.view = View::Due;
+            }
+            if ui
+                .selectable_label(self.view == View::Audit, "Audit")
+                .clicked()
+            {
+                self.view = View::Audit;
             }
 
             ui.separator();
@@ -1188,6 +1223,8 @@ impl WikiCraftApp {
         }
 
         let mut nav_to_page = None;
+        let mut nav_to_doc = None;
+        let docs_locked = self.docs.is_locked();
 
         // Main view switcher
         match self.view {
@@ -1394,13 +1431,27 @@ impl WikiCraftApp {
                                                     let item = &trimmed[2..];
                                                     ui.horizontal(|ui| {
                                                         ui.label(RichText::new("-").color(t.accent));
-                                                        render_markdown_line(ui, item, &t, &mut nav_to_page);
+                                                        render_markdown_line(
+                                                            ui,
+                                                            item,
+                                                            &t,
+                                                            &mut nav_to_page,
+                                                            &mut nav_to_doc,
+                                                            docs_locked,
+                                                        );
                                                     });
                                                 } else if trimmed.is_empty() {
                                                     ui.add_space(6.0);
                                                 } else {
                                                     ui.horizontal_wrapped(|ui| {
-                                                        render_markdown_line(ui, trimmed, &t, &mut nav_to_page);
+                                                        render_markdown_line(
+                                                            ui,
+                                                            trimmed,
+                                                            &t,
+                                                            &mut nav_to_page,
+                                                            &mut nav_to_doc,
+                                                            docs_locked,
+                                                        );
                                                     });
                                                 }
                                             }
@@ -1657,11 +1708,31 @@ impl WikiCraftApp {
                         }
                     });
             }
+            View::Documents => {
+                self.docs
+                    .show(ui, docs_ui::DocsPane::Documents, self.settings.lang != "en")
+            }
+            View::Due => self
+                .docs
+                .show(ui, docs_ui::DocsPane::Due, self.settings.lang != "en"),
+            View::Audit => self
+                .docs
+                .show(ui, docs_ui::DocsPane::Audit, self.settings.lang != "en"),
         }
 
         if let Some(target) = nav_to_page {
             self.load_page(&target);
             self.view = View::Pages;
+        }
+        if let Some(id) = nav_to_doc {
+            self.docs.open_from_wiki(&id);
+            self.view = View::Documents;
+        }
+        if self.docs.take_want_documents() {
+            self.view = View::Documents;
+        }
+        if let Some(msg) = self.docs.take_flash() {
+            self.status_msg = msg;
         }
 
         // Bottom status bar
@@ -1685,6 +1756,8 @@ fn render_markdown_line(
     text: &str,
     t: &theme::Tokens,
     nav_to_page: &mut Option<String>,
+    nav_to_doc: &mut Option<String>,
+    docs_locked: bool,
 ) {
     let links = extract_wiki_links(text);
     if links.is_empty() {
@@ -1706,7 +1779,30 @@ fn render_markdown_line(
                 None => (target_raw.trim(), target_raw.trim()),
             };
 
-            if ui
+            if let Some(doc_id) = docs_ui::doc_link_id(target) {
+                ui.horizontal(|ui| {
+                    if docs_locked {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(10.0, 12.0), egui::Sense::hover());
+                        let body = egui::Rect::from_min_size(
+                            rect.min + egui::vec2(1.0, 4.0),
+                            egui::vec2(8.0, 7.0),
+                        );
+                        ui.painter().rect_filled(body, 1.0, t.accent);
+                        ui.painter().circle_stroke(
+                            rect.min + egui::vec2(5.0, 4.0),
+                            3.0,
+                            egui::Stroke::new(1.0, t.accent),
+                        );
+                    }
+                    if ui
+                        .button(RichText::new(format!("doc {display}")).color(t.accent))
+                        .clicked()
+                    {
+                        *nav_to_doc = Some(doc_id.to_string());
+                    }
+                });
+            } else if ui
                 .button(RichText::new(format!("-> {display}")).color(t.accent))
                 .clicked()
             {

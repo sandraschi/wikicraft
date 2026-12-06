@@ -67,6 +67,10 @@ pub fn app_menus(s: &MenuState, de: bool) -> (Vec<Item>, Vec<Item>, Vec<Menu>) {
         Item::action(
             t("Ordner importieren...", "Import Folder..."),
             "file.import",
+        ),
+        Item::action(
+            t("Dokumente importieren...", "Import Documents..."),
+            "file.import_docs",
         )
         .key(cmd, Key::O)
         .key_text("Ctrl+O"),
@@ -91,6 +95,10 @@ pub fn app_menus(s: &MenuState, de: bool) -> (Vec<Item>, Vec<Item>, Vec<Menu>) {
         Item::action(t("ADR-Matrix", "ADR Matrix"), "view.adrs").checked(s.view == 1),
         Item::action(t("Suche", "Search"), "view.search").checked(s.view == 2),
         Item::action(t("Wiki-Graph", "Wiki Graph"), "view.graph").checked(s.view == 3),
+        Item::sep(),
+        Item::action(t("Dokumente", "Documents"), "view.documents").checked(s.view == 4),
+        Item::action(t("Fällig", "Due Board"), "view.due").checked(s.view == 5),
+        Item::action(t("Protokoll", "Audit Log"), "view.audit").checked(s.view == 6),
         Item::sep(),
         Item::action(t("Import-Leiste", "Ingest Drawer"), "view.import_drawer")
             .checked(s.import_drawer),
@@ -177,6 +185,11 @@ pub fn app_menus(s: &MenuState, de: bool) -> (Vec<Item>, Vec<Item>, Vec<Menu>) {
             Item::action(
                 t("Website jetzt exportieren", "Export Site Now"),
                 "cmd.export",
+            ),
+            Item::sep(),
+            Item::action(
+                t("Alle Dokumentenräume sperren", "Lock All Document Spaces"),
+                "cmd.docs_lock",
             ),
         ],
     );
@@ -273,6 +286,9 @@ pub const BODY_LABELS: &[&str] = &[
     "Use Skins",
     "Back to Suite Theme",
     "Next skin (View > Skin)",
+    "Documents",
+    "Due",
+    "Audit",
     "MCD repository not found automatically.",
 ];
 
