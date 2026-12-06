@@ -382,3 +382,28 @@ fn settings_file_holds_no_secrets() {
     assert!(toml.contains("wikicraft-document-space"));
     assert!(space.idle_for() < std::time::Duration::from_secs(60));
 }
+
+#[test]
+fn related_documents_are_found_from_either_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut space = new_space(&dir.path().join("space"));
+    let policy = space
+        .import_bytes(
+            "policy.pdf",
+            b"%PDF policy",
+            &NewDocument::titled("Policy MOCK"),
+        )
+        .unwrap();
+    let invoice = space
+        .import_bytes(
+            "invoice.pdf",
+            b"%PDF invoice",
+            &NewDocument::titled("Invoice MOCK"),
+        )
+        .unwrap();
+    space.link_related(&policy.id, &invoice.id).unwrap();
+    let from_invoice = space.related(&invoice.id).unwrap();
+    assert_eq!(from_invoice.len(), 1);
+    assert_eq!(from_invoice[0].id, policy.id);
+    assert!(space.link_related(&policy.id, &policy.id).is_err());
+}

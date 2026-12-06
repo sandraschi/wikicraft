@@ -58,6 +58,9 @@ pub struct DocumentSummary {
     pub mime: String,
     pub size: u64,
     pub inbox: bool,
+    /// ISO date printed on the paper, when known.
+    pub doc_date: Option<String>,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +91,23 @@ impl std::fmt::Debug for DocSpace {
             .field("member", &self.member)
             .finish_non_exhaustive()
     }
+}
+
+fn summary_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentSummary> {
+    Ok(DocumentSummary {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        doc_type: r.get(2)?,
+        owner: r.get(3)?,
+        issuer: r.get(4)?,
+        added_at: r.get(5)?,
+        file_name: r.get(6)?,
+        mime: r.get(7)?,
+        size: r.get::<_, i64>(8)? as u64,
+        inbox: r.get::<_, i64>(9)? != 0,
+        doc_date: r.get(10)?,
+        tags: Vec::new(),
+    })
 }
 
 fn now() -> String {
@@ -503,23 +523,80 @@ impl DocSpace {
     pub fn list(&mut self) -> Result<Vec<DocumentSummary>, DocsError> {
         self.touch();
         let mut stmt = self.conn.prepare(
-            "SELECT id, title, doc_type, owner, issuer, added_at, file_name, mime, size, inbox
+            "SELECT id, title, doc_type, owner, issuer, added_at, file_name, mime, size, inbox, doc_date
              FROM document ORDER BY added_at DESC, rowid DESC",
         )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(DocumentSummary {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                doc_type: r.get(2)?,
-                owner: r.get(3)?,
-                issuer: r.get(4)?,
-                added_at: r.get(5)?,
-                file_name: r.get(6)?,
-                mime: r.get(7)?,
-                size: r.get::<_, i64>(8)? as u64,
-                inbox: r.get::<_, i64>(9)? != 0,
-            })
-        })?;
+        let mut rows: Vec<DocumentSummary> =
+            stmt.query_map([], summary_row)?.collect::<Result<_, _>>()?;
+        drop(stmt);
+        for row in &mut rows {
+            row.tags = self.tags_of(&row.id)?;
+        }
+        Ok(rows)
+    }
+
+    /// Documents linked either way as `related`.
+    pub fn related(&mut self, id: &str) -> Result<Vec<DocumentSummary>, DocsError> {
+        self.touch();
+        let mut stmt = self.conn.prepare(
+            "SELECT CASE WHEN a = ?1 THEN b ELSE a END FROM link
+             WHERE kind = 'related' AND (a = ?1 OR b = ?1) ORDER BY a, b",
+        )?;
+        let ids: Vec<String> = stmt
+            .query_map([id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        drop(stmt);
+        let mut out = Vec::new();
+        for other in ids {
+            if let Some(summary) = self.summary_of(&other)? {
+                out.push(summary);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Record that two documents belong together (policy and its invoice).
+    /// Order does not matter. A document cannot link to itself.
+    pub fn link_related(&mut self, a: &str, b: &str) -> Result<(), DocsError> {
+        self.touch();
+        if a == b {
+            return Err(DocsError::Config(
+                "a document cannot be related to itself".into(),
+            ));
+        }
+        self.ensure_doc(a)?;
+        self.ensure_doc(b)?;
+        let (a, b) = if a < b { (a, b) } else { (b, a) };
+        self.conn.execute(
+            "INSERT OR IGNORE INTO link(a, b, kind) VALUES (?1, ?2, 'related')",
+            [a, b],
+        )?;
+        self.audit("link related", Some(a), true, b)?;
+        self.save()
+    }
+
+    fn summary_of(&self, id: &str) -> Result<Option<DocumentSummary>, DocsError> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT id, title, doc_type, owner, issuer, added_at, file_name, mime, size, inbox, doc_date
+                 FROM document WHERE id = ?1",
+                [id],
+                summary_row,
+            )
+            .optional()?;
+        let Some(mut summary) = row else {
+            return Ok(None);
+        };
+        summary.tags = self.tags_of(&summary.id)?;
+        Ok(Some(summary))
+    }
+
+    fn tags_of(&self, id: &str) -> Result<Vec<String>, DocsError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT tag FROM tag WHERE doc_id = ?1 ORDER BY tag")?;
+        let rows = stmt.query_map([id], |r| r.get(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -639,6 +716,16 @@ impl DocSpace {
         let ex = crate::text::extract(&bytes, &self.mime_of(id)?)?;
         self.apply_text(id, &ex)?;
         Ok(ex)
+    }
+
+    /// Notes the user typed. Empty when the document has none.
+    pub fn notes_of(&self, id: &str) -> Result<String, DocsError> {
+        self.conn
+            .query_row("SELECT notes FROM document WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or_else(|| DocsError::NotFound(format!("document {id}")))
     }
 
     /// The document's text and where it came from (`None` = not extracted yet).

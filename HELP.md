@@ -99,3 +99,11 @@ Run `wikicraft-mcp --adn-aliases mcp` to also offer them as `adn_notes`, `adn_se
 Writes need `read_only = false` for that vault in `vaults.toml`; deleted notes go to the
 vault's `.trash` folder. `mcp` and `serve` watch the vaults (`WIKICRAFT_NO_WATCH=1` to skip).
 The app view and semantic search are not built yet.
+
+# Document spaces (Tier 7)
+
+Encrypted papers, separate from the wiki and from vault notes. The window tabs are Documents, Due and Audit. Menus: File > Import Documents, View > Documents / Due Board / Audit Log, Commands > Lock All Document Spaces. A wiki page links a paper with `[[doc:<id>]]`; a locked space shows a lock beside that link and opens the lock screen.
+
+Spaces live under `%LOCALAPPDATA%\wikicraft\docspaces` (or `WIKICRAFT_DOCSPACE`). Unlock takes about two seconds. The space locks itself after 10 minutes idle. The recovery sheet is shown once at creation; save it outside the space folder. Import leaves the source file where it is. The Due board lists overdue dates, the next 90 days, and retention ended. Retention ended means the paper may be destroyed; WikiCraft does not delete it.
+
+The same store is on the CLI as `wikicraft-mcp docs ...` (create, import, search, due, scan). Agent tools that can read document text are not built yet (D5).
