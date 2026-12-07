@@ -98,7 +98,9 @@ Over MCP: `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav` (memops argu
 Run `wikicraft-mcp --adn-aliases mcp` to also offer them as `adn_notes`, `adn_search`, `adn_nav`.
 Writes need `read_only = false` for that vault in `vaults.toml`; deleted notes go to the
 vault's `.trash` folder. `mcp` and `serve` watch the vaults (`WIKICRAFT_NO_WATCH=1` to skip).
-The app view and semantic search are not built yet.
+In the window: View > Vault (German: Ansicht > Notizen) browses, searches and reads the
+default vault; Sync now re-reads the folder. It does not edit notes. Semantic search is not
+built yet. For a review picture: `wikicraft --note "Some Note" --screenshot C:\temp\vault.png`.
 
 # Document spaces (Tier 7)
 

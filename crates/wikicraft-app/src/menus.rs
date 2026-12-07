@@ -25,7 +25,7 @@ pub const MCD_SECTIONS: [(&str, &str, &str); 5] = [
 /// The app state the menus depend on (enabled and checked flags).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MenuState {
-    /// 0 Pages, 1 ADRs, 2 Search, 3 Graph.
+    /// 0 Pages, 1 ADRs, 2 Search, 3 Graph, 4 Documents, 5 Due, 6 Audit, 7 Vault.
     pub view: usize,
     pub has_page: bool,
     pub editing: bool,
@@ -99,6 +99,8 @@ pub fn app_menus(s: &MenuState, de: bool) -> (Vec<Item>, Vec<Item>, Vec<Menu>) {
         Item::action(t("Dokumente", "Documents"), "view.documents").checked(s.view == 4),
         Item::action(t("Fällig", "Due Board"), "view.due").checked(s.view == 5),
         Item::action(t("Protokoll", "Audit Log"), "view.audit").checked(s.view == 6),
+        Item::sep(),
+        Item::action(t("Notizen", "Vault"), "view.vault").checked(s.view == 7),
         Item::sep(),
         Item::action(t("Import-Leiste", "Ingest Drawer"), "view.import_drawer")
             .checked(s.import_drawer),
@@ -350,7 +352,11 @@ pub fn menu_check() -> Result<Value, String> {
     ];
     let mut errors = Vec::new();
     let mut out = serde_json::Map::new();
-    let extra: Vec<String> = BODY_LABELS.iter().map(|s| s.to_string()).collect();
+    let extra: Vec<String> = BODY_LABELS
+        .iter()
+        .chain(crate::vault_ui::LABELS)
+        .map(|s| s.to_string())
+        .collect();
     for de in [false, true] {
         let lang = if de { "de" } else { "en" };
         for s in &states {

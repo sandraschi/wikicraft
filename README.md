@@ -171,7 +171,13 @@ Since V2 (2026-12-03) agents reach vaults over MCP:
 - `mcp` and `serve` watch every registered vault, so edits from Cursor, Typora or old memops show
   up in the index within a second. One process per vault watches.
 
-Not built yet: the vault view in the desktop app, semantic search (`rag` answers from full text
+Since V3 (2026-12-07) the desktop window has **View > Vault**: pick a vault, walk its folders,
+search by text, title, tag or permalink, read a note with clickable `[[wiki-links]]`, see what
+links to it and what it links to, and press Sync now. The view reads only; the window keeps the
+index current while it is open. `wikicraft --note <identifier> --screenshot <png>` saves a
+picture of the view for reviews.
+
+Not built yet: editing vault notes in the window, semantic search (`rag` answers from full text
 for now), the cutover from memops. The wiki tools and the wiki itself are unchanged; the server
 now lists 25 tools (with the five read-only document-space tools added in Tier 7 D5), or 28 with
 `--adn-aliases`.

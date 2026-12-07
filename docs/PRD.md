@@ -62,7 +62,11 @@ call shapes for agents, a write path that cannot half-write a note, and visible 
   file watcher with one elected process per vault. Plan: `docs/plans/2026-12-03-vault-spaces-v2.md`.
 - The live memops vault (`C:\Users\sandr\.advanced-memory\vault`) is registered as vault `main`,
   read-only, since 2026-12-03.
-- Not built: V3 vault view in the app; V4 semantic search; the cutover from memops.
+- Built (V3, 2026-12-07): View > Vault in the desktop window, a read-only reader (vault picker,
+  folders, search, note with wiki-links, backlinks, outgoing links, sync status, Sync now).
+- Cutover preparation (2026-12-07): devcraft's memory connector takes `DEVCRAFT_ADN_URL`, so
+  it can search WikiCraft (`wikicraft-mcp --adn-aliases serve`) instead of the memops daemon.
+- Not built: editing vault notes in the window; V4 semantic search; the cutover from memops.
 - Out of scope: memops distillers, skill tooling, import/export formats, LLM enrichment,
   multi-machine sync.
 

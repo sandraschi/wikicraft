@@ -3,6 +3,7 @@
 
 mod docs_ui;
 pub mod menus;
+mod vault_ui;
 
 use craft_biz::bus::Bus;
 use craft_biz_ui::bookend::{self, Bar, Spec};
@@ -24,6 +25,8 @@ pub enum WikiView {
     Documents,
     Due,
     Audit,
+    /// A registered vault (memops notes), read-only in the window.
+    Vault,
 }
 
 type View = WikiView;
@@ -71,6 +74,10 @@ pub struct WikiCraftApp {
     /// View > Skin > Skin Settings drawer (frame, backdrop, intensity).
     show_skin_bar: bool,
     docs: docs_ui::DocsUi,
+    /// Opened on first use of View > Vault, not at start.
+    vault: vault_ui::VaultUi,
+    /// `--screenshot <png>`: render a few frames, save the window, close.
+    shot: Option<shell::Shot>,
 }
 
 /// WikiCraft's own appearance choice, kept beside `ui.json`. Skins are
@@ -131,6 +138,17 @@ impl WikiCraftApp {
 
     pub fn view(&self) -> WikiView {
         self.view
+    }
+
+    /// Save a PNG of the window after a few frames and close it (`--screenshot`).
+    pub fn snapshot_to(&mut self, path: PathBuf) {
+        self.shot = Some(shell::Shot::new(path));
+    }
+
+    /// Open a note of the default vault in the Vault view (`--note`, for snapshots).
+    pub fn open_vault_note(&mut self, identifier: &str) {
+        self.view = View::Vault;
+        self.vault.open_identifier(identifier);
     }
 
     pub fn set_view(&mut self, view: WikiView) {
@@ -216,6 +234,8 @@ impl WikiCraftApp {
             appearance_file,
             show_skin_bar: false,
             docs: docs_ui::DocsUi::new(),
+            vault: vault_ui::VaultUi::new(),
+            shot: None,
         };
         app.reload();
         if app.stats.page_count == 0 {
@@ -566,6 +586,7 @@ impl WikiCraftApp {
                 View::Documents => 4,
                 View::Due => 5,
                 View::Audit => 6,
+                View::Vault => 7,
             },
             has_page: self.selected_page.is_some(),
             editing: self.is_editing,
@@ -636,6 +657,7 @@ impl WikiCraftApp {
             "view.documents" => self.view = View::Documents,
             "view.due" => self.view = View::Due,
             "view.audit" => self.view = View::Audit,
+            "view.vault" => self.view = View::Vault,
             "file.import_docs" => {
                 self.view = View::Documents;
                 self.docs.request_import();
@@ -799,6 +821,9 @@ impl eframe::App for WikiCraftApp {
         } else {
             self.render_body(ui, true);
         }
+        if let Some(shot) = self.shot.as_mut() {
+            shot.tick(ui.ctx());
+        }
     }
 }
 
@@ -895,6 +920,12 @@ impl WikiCraftApp {
                 .clicked()
             {
                 self.view = View::Audit;
+            }
+            if ui
+                .selectable_label(self.view == View::Vault, "Vault")
+                .clicked()
+            {
+                self.view = View::Vault;
             }
 
             ui.separator();
@@ -1722,6 +1753,7 @@ impl WikiCraftApp {
             View::Audit => self
                 .docs
                 .show(ui, docs_ui::DocsPane::Audit, self.settings.lang != "en"),
+            View::Vault => self.vault.show(ui, self.settings.lang != "en"),
         }
 
         if let Some(target) = nav_to_page {
@@ -1736,6 +1768,9 @@ impl WikiCraftApp {
             self.view = View::Documents;
         }
         if let Some(msg) = self.docs.take_flash() {
+            self.status_msg = msg;
+        }
+        if let Some(msg) = self.vault.take_flash() {
             self.status_msg = msg;
         }
 

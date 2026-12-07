@@ -29,13 +29,29 @@ fn main() -> eframe::Result<()> {
         }
     }
 
-    let app = match WikiCraftApp::open_default() {
+    let arg_after = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+
+    let mut app = match WikiCraftApp::open_default() {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(1);
         }
     };
+
+    // Review snapshots: `--note <identifier>` opens a vault note in View > Vault,
+    // `--screenshot <png>` saves the window after a few frames and closes it.
+    if let Some(note) = arg_after("--note") {
+        app.open_vault_note(&note);
+    }
+    if let Some(png) = arg_after("--screenshot") {
+        app.snapshot_to(std::path::PathBuf::from(png));
+    }
 
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
