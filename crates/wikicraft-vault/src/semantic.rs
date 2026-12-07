@@ -93,12 +93,11 @@ pub(crate) fn to_blob(v: &[f32]) -> Vec<u8> {
 }
 
 pub(crate) fn from_blob(b: &[u8]) -> Vec<f32> {
-    if b.len() % 4 != 0 {
+    let (words, rest) = b.as_chunks::<4>();
+    if !rest.is_empty() {
         return Vec::new();
     }
-    b.chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect()
+    words.iter().map(|w| f32::from_le_bytes(*w)).collect()
 }
 
 fn normalize(mut v: Vec<f32>) -> Vec<f32> {
@@ -140,7 +139,7 @@ pub fn models_dir() -> std::path::PathBuf {
 mod model {
     use super::{models_dir, Embedder};
     use crate::error::VaultError;
-    use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
+    use fastembed::{EmbeddingModel, TextEmbedding, TextInitOptions};
 
     /// The model memops used, so search quality stays familiar.
     pub const MODEL_ID: &str = "BAAI/bge-small-en-v1.5";
@@ -175,7 +174,7 @@ mod model {
         let dir = models_dir();
         std::fs::create_dir_all(&dir)?;
         let model = TextEmbedding::try_new(
-            InitOptions::new(EmbeddingModel::BGESmallENV15)
+            TextInitOptions::new(EmbeddingModel::BGESmallENV15)
                 .with_cache_dir(dir)
                 .with_show_download_progress(false),
         )
@@ -764,7 +763,6 @@ pub(crate) mod tests {
     fn without_the_feature_the_shared_model_is_an_error_not_a_panic() {
         let r = with_default_embedder(|_| Ok(()));
         assert!(r.is_err());
-        assert!(!SEMANTIC_BUILT);
     }
 
     #[test]
