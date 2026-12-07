@@ -10,6 +10,7 @@ pub mod naming;
 pub mod note;
 pub mod query;
 pub mod registry;
+pub mod semantic;
 pub mod sync;
 pub mod watch;
 pub mod write;

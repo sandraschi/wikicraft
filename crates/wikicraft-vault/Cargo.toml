@@ -8,6 +8,7 @@ authors.workspace = true
 [dependencies]
 blake3 = "1.8.9"
 chrono.workspace = true
+fastembed = { version = "7.8.0", optional = true }
 notify = "9.0.0"
 notify-debouncer-full = "0.8.0"
 rusqlite.workspace = true
@@ -21,3 +22,7 @@ walkdir = "2.5.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[features]
+# Local embeddings for vault rag (ONNX runtime). Off by default; see the V4 plan.
+semantic = ["dep:fastembed"]

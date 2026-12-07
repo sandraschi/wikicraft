@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS notes (
     frontmatter_json TEXT NOT NULL,
     body TEXT NOT NULL,
     warning TEXT,
-    indexed_at TEXT NOT NULL
+    indexed_at TEXT NOT NULL,
+    -- content_hash of the version whose chunks are in `chunks` (semantic search)
+    embedded_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS notes_title_lc ON notes(title_lc);
 CREATE INDEX IF NOT EXISTS notes_stem_lc ON notes(stem_lc);
@@ -50,6 +52,14 @@ CREATE TABLE IF NOT EXISTS links (
 );
 CREATE INDEX IF NOT EXISTS links_target ON links(target_id);
 
+CREATE TABLE IF NOT EXISTS chunks (
+    note_id INTEGER NOT NULL,
+    idx INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    vec BLOB NOT NULL,
+    PRIMARY KEY (note_id, idx)
+);
+
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -57,7 +67,7 @@ CREATE TABLE IF NOT EXISTS meta (
 ";
 
 /// Bump when the tables change. An index with any other version is discarded on open.
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 fn drop_all_tables(conn: &Connection) -> Result<(), VaultError> {
     let names = {
@@ -261,6 +271,7 @@ pub(crate) fn delete_note(tx: &Transaction<'_>, id: i64) -> Result<(), VaultErro
     tx.execute("DELETE FROM notes_fts WHERE rowid = ?1", [id])?;
     tx.execute("DELETE FROM tags WHERE note_id = ?1", [id])?;
     tx.execute("DELETE FROM links WHERE source_id = ?1", [id])?;
+    tx.execute("DELETE FROM chunks WHERE note_id = ?1", [id])?;
     tx.execute(
         "UPDATE links SET target_id = NULL WHERE target_id = ?1",
         [id],
