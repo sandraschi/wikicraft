@@ -1,15 +1,15 @@
 # wikicraft
 
-## Screenshots, Demo Videos & Walkthroughs
-
-> **Under Construction:** Full `egui` screenshots, demo videos, and interactive walkthroughs are currently under construction.
-
 ![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
 ![Rust 1.90+](https://img.shields.io/badge/rust-1.90%2B-orange?logo=rust)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
 ![ArtCraft harness](https://img.shields.io/badge/ArtCraft-harness-green)
 
 > Local-first Markdown documentation, SQLite FTS5 full-text search, GitHub Wiki synchronizer, and Architecture Decision Record (ADR) lifecycle studio.
+>
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: [**EPUB 3 e-book**](docs/booklet/wikicraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) · [**Print-Ready A5 PDF**](docs/booklet/wikicraft-manual-v0.4.0.pdf) · [`.designcraft`](docs/booklet/wikicraft-manual-v0.4.0.designcraft)
+
+![WikiCraft Studio](docs/screenshots/01_wikicraft_studio.png)
 
 Part of the **Back-Office Craft Suite** (`craft-biz`). Replaces Confluence (\$60/seat/mo), Notion Team (\$100/seat/mo), and Slite with zero-cloud latency, complete privacy, bidirectional GitHub Wiki synchronization, and air-gapped reliability.
 
