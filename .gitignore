@@ -9,3 +9,7 @@ Thumbs.db
 target/
 # backup folders other agent sessions leave behind
 /.bak-*/
+
+# editor and agent backup files
+*.bak-*
+*.bak_*
