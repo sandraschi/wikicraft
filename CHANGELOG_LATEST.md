@@ -1,13 +1,10 @@
-## Unreleased
-
-- Vault spaces V3: View > Vault (DE: Notizen) in the desktop window. Read-only reader: vault picker, folder tree, search by text, title, tag or permalink, note with clickable wiki-links, backlinks and outgoing links, sync status in local time, Sync now. Opens on first use, not at start.
-- `wikicraft --note <identifier> --screenshot <png>`: save a picture of the window for reviews, then close.
-
 ## WikiCraft v0.4.0 (2026-12-07)
 
 Document spaces (Tier 7) and skins (Tier 6), plus everything listed under the earlier
 unreleased notes below.
 
+- Vault spaces V3: View > Vault (DE: Notizen) in the desktop window. Read-only reader: vault picker, folder tree, search by text, title, tag or permalink, note with clickable wiki-links, backlinks and outgoing links, sync status in local time, Sync now. Opens on first use, not at start.
+- `wikicraft --note <identifier> --screenshot <png>`: save a picture of the window for reviews, then close.
 - Document spaces: new crate `wikicraft-docs`. Scanned and digital papers kept encrypted at
   rest (age post-quantum keys, each member's key wrapped under their passphrase), a printable
   recovery sheet, members, import, Inbox, PDF text layer and Tesseract OCR (German and English),

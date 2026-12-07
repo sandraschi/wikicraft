@@ -19,6 +19,9 @@
     Skip the NSIS per-user installer (dist/<repo>-<version>-setup.exe).
     Without this switch, makensis must be on PATH or in Program Files (x86)\NSIS.
 
+.PARAMETER Dist
+    Folder for the artifacts (default dist\ in the repo). It is emptied first.
+
 .PARAMETER Publish
     After a successful build: create the git tag, push it, create the GitHub release with
     CHANGELOG_LATEST.md as notes and upload the artifacts. Requires gh and a clean main branch.
@@ -31,13 +34,15 @@ param(
     [switch]$SkipGates,
     [switch]$SkipMcpb,
     [switch]$SkipInstaller,
-    [switch]$Publish
+    [switch]$Publish,
+    [string]$Dist
 )
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $RepoName = Split-Path -Leaf $RepoRoot
-$Dist = Join-Path $RepoRoot 'dist'
+# -Dist: stage into another folder (so a parallel session's dist\ is left alone).
+if (-not $Dist) { $Dist = Join-Path $RepoRoot 'dist' }
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 function Write-Phase { param([string]$m) Write-Host ''; Write-Host "=== $m ===" -ForegroundColor Cyan }
