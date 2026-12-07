@@ -117,3 +117,30 @@ fn vault_commands_without_a_vault_fail_cleanly() {
     assert!(list.ok);
     assert_eq!(list.json["vaults"].as_array().map(Vec::len), Some(0));
 }
+
+/// Default builds have no model: `rag` answers from full text and says why, `embed` fails
+/// with a clear message, and neither touches the vault folder.
+#[cfg(not(feature = "semantic"))]
+#[test]
+fn vault_rag_and_embed_without_the_semantic_feature() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = dir.path().join("vault");
+    std::fs::create_dir_all(&vault).unwrap();
+    std::fs::write(vault.join("pasta.md"), "# Pasta\n\nboil water, add pasta\n").unwrap();
+    std::fs::write(vault.join("bumi.md"), "# Bumi\n\nhumanoid robot gateway\n").unwrap();
+    let before = files(&vault);
+    let d = dir.path();
+    let v = vault.to_string_lossy().into_owned();
+    assert!(run(d, &["vault", "add", "demo", &v]).ok);
+
+    let rag = run(d, &["vault", "rag", "which robot is humanoid?"]);
+    assert!(rag.ok, "{}", rag.stderr);
+    assert_eq!(rag.json["result"]["engine"], "fts");
+    assert_eq!(rag.json["result"]["results"][0]["path"], "bumi.md");
+
+    let embed = run(d, &["vault", "embed"]);
+    assert!(!embed.ok);
+    assert!(embed.stderr.contains("semantic"), "{}", embed.stderr);
+
+    assert_eq!(files(&vault), before, "the vault folder must be untouched");
+}

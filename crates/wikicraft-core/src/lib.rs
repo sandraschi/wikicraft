@@ -97,6 +97,18 @@ pub enum Command {
         vault: Option<String>,
         identifier: String,
     },
+    /// Make vectors for semantic search, for every note or at most `max` notes. Writes only
+    /// to the index, never to the vault.
+    VaultEmbed {
+        vault: Option<String>,
+        max: Option<usize>,
+    },
+    /// Rank notes by meaning (`rag`), falling back to full text without a model.
+    VaultRag {
+        vault: Option<String>,
+        prompt: String,
+        limit: usize,
+    },
     /// One of the MCP vault tools (`wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav`).
     VaultCall {
         tool: String,
@@ -1524,6 +1536,51 @@ pub fn dispatch(cmd: &Command, ctx: &mut Ctx) -> Result<Value, String> {
                 .search(text, kind, *limit, 0)
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "vault": entry.name, "count": hits.len(), "hits": hits }))
+        }
+        Command::VaultEmbed { vault, max } => {
+            let (entry, mut index) = open_vault(vault)?;
+            index.reconcile().map_err(|e| e.to_string())?;
+            let started = std::time::Instant::now();
+            let mut total = wikicraft_vault::EmbedReport::default();
+            loop {
+                let budget = match max {
+                    Some(m) if *m <= total.notes => break,
+                    Some(m) => (m - total.notes).min(64),
+                    None => 64,
+                };
+                let r = wikicraft_vault::with_default_embedder(|e| index.embed_pending(e, budget))
+                    .map_err(|e| e.to_string())?;
+                total.notes += r.notes;
+                total.chunks += r.chunks;
+                total.remaining = r.remaining;
+                eprintln!(
+                    "embedded {} note(s), {} chunk(s), {} to go",
+                    total.notes, total.chunks, r.remaining
+                );
+                if r.remaining == 0 || r.notes == 0 {
+                    break;
+                }
+            }
+            let status = index.embed_status().map_err(|e| e.to_string())?;
+            Ok(json!({
+                "vault": entry.name,
+                "report": total,
+                "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0,
+                "status": status
+            }))
+        }
+        Command::VaultRag {
+            vault,
+            prompt,
+            limit,
+        } => {
+            let args = json!({ "op": {
+                "operation": "rag",
+                "prompt": prompt,
+                "limit": limit,
+                "project": vault,
+            }});
+            vault_tools::call(vault_tools::VaultTool::Search, &args)
         }
         Command::VaultCall { tool, args } => {
             let t = vault_tools::VaultTool::from_name(tool)

@@ -186,6 +186,23 @@ enum VaultCmd {
         #[arg(long)]
         vault: Option<String>,
     },
+    /// Make vectors for semantic search (downloads the model, about 130 MB, on first use).
+    /// Writes only to the index. Needs a build with the `semantic` feature.
+    Embed {
+        #[arg(long)]
+        vault: Option<String>,
+        /// Stop after this many notes; the rest can be done later.
+        #[arg(long)]
+        max: Option<usize>,
+    },
+    /// Find notes by meaning; full text when the build has no model.
+    Rag {
+        prompt: String,
+        #[arg(long)]
+        vault: Option<String>,
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+    },
 }
 
 struct Host {
@@ -395,6 +412,16 @@ fn main() -> ExitCode {
                     VaultCmd::Read { identifier, vault } => {
                         Command::VaultRead { vault, identifier }
                     }
+                    VaultCmd::Embed { vault, max } => Command::VaultEmbed { vault, max },
+                    VaultCmd::Rag {
+                        prompt,
+                        vault,
+                        limit,
+                    } => Command::VaultRag {
+                        vault,
+                        prompt,
+                        limit,
+                    },
                 },
             };
 

@@ -14,3 +14,7 @@ thiserror.workspace = true
 uuid.workspace = true
 wikicraft-store = { path = "../wikicraft-store" }
 wikicraft-vault = { path = "../wikicraft-vault" }
+
+[features]
+# Semantic search with a local embedding model (fastembed, ONNX). Off by default.
+semantic = ["wikicraft-vault/semantic"]

@@ -350,7 +350,13 @@ fn write_path_through_the_tools() {
     assert!(err_text(&r[10]).contains("not ported"));
     assert!(err_text(&r[11]).contains("frobnicate"));
     let rag = ok(&r[12]);
-    assert_eq!(rag["result"]["fallback"], "fts");
+    // Without the `semantic` feature rag says so and answers from full text; with it the
+    // real model ranks the same note first.
+    if !cfg!(feature = "semantic") {
+        assert_eq!(rag["result"]["engine"], "fts");
+        assert_eq!(rag["result"]["fallback"], "fts");
+        assert!(rag["result"]["note"].as_str().unwrap().contains("semantic"));
+    }
     assert_eq!(rag["result"]["results"][0]["path"], "robotics/bumi.md");
     assert!(err_text(&r[13]).contains("nope"));
     let tmp = walk(&e.vault)

@@ -231,6 +231,26 @@ fn notes(operation: &str, op: &Value) -> Result<Value, String> {
     }
 }
 
+/// Notes a `rag` call embeds before it searches. Enough to keep a watched vault current,
+/// small enough that the first call on a large vault still answers quickly; the rest
+/// waits for `vault embed` or the watcher.
+pub const RAG_EMBED_BUDGET: usize = 25;
+
+/// Semantic `rag`: top up the vectors a little, then rank by meaning. Returns the hits and
+/// how many notes still have no vectors.
+fn rag_semantic(
+    ix: &mut VaultIndex,
+    prompt: &str,
+    limit: usize,
+    min_score: f32,
+) -> Result<(Vec<wikicraft_vault::SemanticHit>, usize), VaultError> {
+    wikicraft_vault::with_default_embedder(|emb| {
+        let report = ix.embed_pending(emb, RAG_EMBED_BUDGET)?;
+        let hits = ix.semantic_search(emb, prompt, limit, min_score)?;
+        Ok((hits, report.remaining))
+    })
+}
+
 /// A natural-language prompt as an FTS5 query: its words, any of them, best matches first.
 fn prompt_to_fts(prompt: &str) -> String {
     let mut seen = HashSet::new();
@@ -269,20 +289,45 @@ fn search(operation: &str, op: &Value) -> Result<Value, String> {
         "rag" => {
             let prompt = need(op, "prompt")?;
             let limit = num_arg(op, "limit", 5).clamp(1, 50);
-            let query = prompt_to_fts(prompt);
-            let hits = if query.is_empty() {
-                Vec::new()
-            } else {
-                ix.search(&query, SearchType::Text, limit, 0).map_err(e)?
-            };
-            Ok(done(
-                "rag",
-                format!(
-                    "{} result(s); semantic search is not built yet, these are full-text matches",
-                    hits.len()
-                ),
-                json!({ "results": hits, "fallback": "fts", "vault": entry.name }),
-            ))
+            let min_score = op.get("min_score").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            match rag_semantic(&mut ix, prompt, limit, min_score) {
+                Ok((hits, pending)) => {
+                    let mut summary = format!("{} result(s) by meaning", hits.len());
+                    if pending > 0 {
+                        summary.push_str(&format!(
+                            "; {pending} note(s) have no vectors yet and were not searched \
+                             (run `wikicraft-mcp vault embed` to finish)"
+                        ));
+                    }
+                    Ok(done(
+                        "rag",
+                        summary,
+                        json!({ "results": hits, "engine": "semantic", "pending": pending, "vault": entry.name }),
+                    ))
+                }
+                Err(why) => {
+                    let query = prompt_to_fts(prompt);
+                    let hits = if query.is_empty() {
+                        Vec::new()
+                    } else {
+                        ix.search(&query, SearchType::Text, limit, 0).map_err(e)?
+                    };
+                    Ok(done(
+                        "rag",
+                        format!(
+                            "{} full-text result(s); semantic search unavailable: {why}",
+                            hits.len()
+                        ),
+                        json!({
+                            "results": hits,
+                            "engine": "fts",
+                            "fallback": "fts",
+                            "note": why.to_string(),
+                            "vault": entry.name
+                        }),
+                    ))
+                }
+            }
         }
         "reindex" => {
             let report = ix.reconcile().map_err(e)?;
@@ -521,7 +566,7 @@ fn search_spec(name: &str) -> Value {
     let s = json!({ "type": "string" });
     portmanteau(
         name,
-        "Vault search (memops adn_search): query (full text with AND/OR/NOT, or by title, permalink, tag), rag (full-text fallback until semantic search is built), reindex (sync the index with the files).",
+        "Vault search (memops adn_search): query (full text with AND/OR/NOT, or by title, permalink, tag), rag (ranked by meaning with a local embedding model; full-text when the build or model has none, see `engine` in the result), reindex (sync the index with the files).",
         vec![
             op_schema("query", json!({ "text": s, "search_type": { "enum": ["text", "title", "permalink", "tag"], "default": "text" }, "page": { "type": "integer" }, "page_size": { "type": "integer" } }), &["text"]),
             op_schema("rag", json!({ "prompt": s, "limit": { "type": "integer" }, "min_score": { "type": "number" } }), &["prompt"]),
