@@ -177,7 +177,23 @@ links to it and what it links to, and press Sync now. The view reads only; the w
 index current while it is open. `wikicraft --note <identifier> --screenshot <png>` saves a
 picture of the view for reviews.
 
-Not built yet: editing vault notes in the window, semantic search (`rag` answers from full text
-for now), the cutover from memops. The wiki tools and the wiki itself are unchanged; the server
+Since V4 (2026-12-08) `rag` finds notes by meaning, with a local embedding model
+(BAAI/bge-small-en-v1.5, the model memops used) and no cloud call. It is a build option:
+
+```powershell
+cargo build --release -p wikicraft-mcp --features semantic   # about 30 MB larger
+wikicraft-mcp vault embed            # vectors for every note; downloads the model (~130 MB) once
+wikicraft-mcp vault rag "how does the robot gateway talk to the mesh?"
+```
+
+- The model is cached in `%LOCALAPPDATA%\wikicraft\models`; vectors live in the vault's index,
+  so the vault folder is still never written. `vault embed --max 200` does part of the work.
+- Over MCP, `rag` embeds up to 25 waiting notes per call, then searches; the result says
+  `"engine": "semantic"` and how many notes still wait. A build without the feature, or with no
+  model, answers from full text and says so (`"engine": "fts"` plus the reason).
+- A watched vault that already has vectors keeps them current in the background, 64 notes at a
+  time. Watching alone never downloads the model. `WIKICRAFT_NO_EMBED=1` turns this off.
+
+Not built yet: editing vault notes in the window, the cutover from memops. The wiki tools and the wiki itself are unchanged; the server
 now lists 25 tools (with the five read-only document-space tools added in Tier 7 D5), or 28 with
 `--adn-aliases`.

@@ -53,7 +53,7 @@ Design: [`specs/2026-12-01-vault-spaces-design.md`](specs/2026-12-01-vault-space
 - [x] V1 read-only index: vault registry (`vaults.toml`), per-vault index outside the vault folder, frontmatter / tags / wiki-links / FTS5, reconcile with move detection, identifier resolution, search (text, title, permalink, tag), backlinks, CLI `wikicraft-mcp vault ...`. Checked against a copy of the live memops vault on 2026-12-01: 3,444 notes indexed, files byte-identical before and after.
 - [x] V2 MCP tools `wiki_vault_notes` / `wiki_vault_search` / `wiki_vault_nav`, `--adn-aliases`, write path (atomic rename, hash check), file watcher with lock election, multi-process concurrency test. Done 2026-12-03; `rag` answers from full text until V4.
 - [x] V3 vault view in the desktop app (View > Vault: vault picker, folder tree, search by text / title / tag / permalink, note reader with clickable wiki-links, backlinks and outgoing links, sync status, Sync now). Done 2026-12-07 as a read-only reader; editing notes from the window is not built (agents write through the MCP tools).
-- [ ] V4 semantic search behind the `semantic` cargo feature.
+- [x] V4 semantic search behind the `semantic` cargo feature. Done 2026-12-08: fastembed with BAAI/bge-small-en-v1.5 (the memops model), chunks and vectors in the vault index (schema v3), cosine search, `rag` by meaning with full-text fallback, `vault embed` / `vault rag`, background embedding for vaults that already have vectors. An older wikicraft now refuses a newer index instead of wiping it.
 
 ### Tier 6 - Skins (`craft-biz-ui` skin module, wired into `wikicraft-app`)
 

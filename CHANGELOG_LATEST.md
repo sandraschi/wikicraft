@@ -1,3 +1,15 @@
+## Unreleased
+
+- Vault spaces V4: semantic search. `rag` finds notes by meaning with a local model
+  (BAAI/bge-small-en-v1.5 through fastembed, no cloud call) in builds with the `semantic`
+  feature; other builds answer from full text and say so (`"engine": "fts"`).
+- CLI: `wikicraft-mcp vault embed [--max N]` makes the vectors (the model, about 130 MB, is
+  downloaded once to `%LOCALAPPDATA%\wikicraft\models`); `wikicraft-mcp vault rag "..."`.
+- Vectors live in the vault index (index version 3), never in the vault folder. Watched vaults
+  that have vectors keep them current in the background; `WIKICRAFT_NO_EMBED=1` turns it off.
+- Fix: an older WikiCraft still running (for example an MCP server an editor started before an
+  update) now refuses a newer vault index instead of wiping and rebuilding it.
+
 ## WikiCraft v0.4.0 (2026-12-07)
 
 Document spaces (Tier 7) and skins (Tier 6), plus everything listed under the earlier

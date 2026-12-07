@@ -66,7 +66,12 @@ call shapes for agents, a write path that cannot half-write a note, and visible 
   folders, search, note with wiki-links, backlinks, outgoing links, sync status, Sync now).
 - Cutover preparation (2026-12-07): devcraft's memory connector takes `DEVCRAFT_ADN_URL`, so
   it can search WikiCraft (`wikicraft-mcp --adn-aliases serve`) instead of the memops daemon.
-- Not built: editing vault notes in the window; V4 semantic search; the cutover from memops.
+- Built (V4, 2026-12-08): semantic search behind the `semantic` cargo feature. Local model
+  BAAI/bge-small-en-v1.5 through fastembed (no cloud call), notes chunked (1000 chars, 200
+  overlap), vectors kept in the vault index, brute-force cosine search. `rag` uses it,
+  `vault embed` and `vault rag` on the CLI, the watcher keeps opted-in vaults current. Default
+  builds answer `rag` from full text and say so. Plan: `docs/plans/2026-12-08-vault-spaces-v4.md`.
+- Not built: editing vault notes in the window; the cutover from memops.
 - Out of scope: memops distillers, skill tooling, import/export formats, LLM enrichment,
   multi-machine sync.
 

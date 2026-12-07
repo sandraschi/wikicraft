@@ -90,6 +90,10 @@ wikicraft-mcp vault search Bumi --type tag --limit 20
 
 # Read one note by path, permalink, title or file name (shows backlinks)
 wikicraft-mcp vault read "robotics/robofang-mesh"
+
+# Search by meaning (builds with --features semantic): make vectors once, then ask
+wikicraft-mcp vault embed [--vault depot] [--max 200]
+wikicraft-mcp vault rag "what did I decide about the gateway?" [--limit 5]
 ```
 
 Registry: `%LOCALAPPDATA%\wikicraft\vaults.toml` (override with `WIKICRAFT_VAULTS`).
@@ -98,9 +102,12 @@ Over MCP: `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav` (memops argu
 Run `wikicraft-mcp --adn-aliases mcp` to also offer them as `adn_notes`, `adn_search`, `adn_nav`.
 Writes need `read_only = false` for that vault in `vaults.toml`; deleted notes go to the
 vault's `.trash` folder. `mcp` and `serve` watch the vaults (`WIKICRAFT_NO_WATCH=1` to skip).
+Semantic search: `vault embed` downloads the model (about 130 MB) to
+`%LOCALAPPDATA%\wikicraft\models` once and stores vectors in the index, not the vault. After
+that, watched vaults keep their vectors current (`WIKICRAFT_NO_EMBED=1` to skip). Without the
+`semantic` build, `rag` answers from full text and says so (`"engine": "fts"`).
 In the window: View > Vault (German: Ansicht > Notizen) browses, searches and reads the
-default vault; Sync now re-reads the folder. It does not edit notes. Semantic search is not
-built yet. For a review picture: `wikicraft --note "Some Note" --screenshot C:\temp\vault.png`.
+default vault; Sync now re-reads the folder. It does not edit notes. For a review picture: `wikicraft --note "Some Note" --screenshot C:\temp\vault.png`.
 
 # Document spaces (Tier 7)
 
