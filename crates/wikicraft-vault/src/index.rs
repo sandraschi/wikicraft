@@ -145,6 +145,15 @@ impl VaultIndex {
         // schema and the others find it finished.
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version > SCHEMA_VERSION {
+            // A newer wikicraft built this index. Rebuilding it here would wipe work this
+            // version cannot redo (vectors), and the newer one would wipe it back.
+            return Err(VaultError::Config(format!(
+                "the index {} was written by a newer wikicraft (index version {version}, \
+                 this one reads {SCHEMA_VERSION}); update wikicraft",
+                index_path.display()
+            )));
+        }
         if version != SCHEMA_VERSION {
             // Written by another version of this crate (or empty). The index holds nothing
             // that is not in the files, so it is thrown away and rebuilt by the next sync.
@@ -329,4 +338,32 @@ pub(crate) fn set_meta(tx: &Transaction<'_>, key: &str, value: &str) -> Result<(
         params![key, value],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::tests::fx;
+
+    /// An older wikicraft still running (say, a server an editor started before an update)
+    /// must not throw away an index a newer one built, vectors included.
+    #[test]
+    fn an_index_from_a_newer_wikicraft_is_refused_not_wiped() {
+        let f = fx(&[("a.md", "x")]);
+        let mut ix = VaultIndex::open(&f.db, &f.root).unwrap();
+        ix.reconcile().unwrap();
+        ix.conn
+            .execute_batch(&format!("PRAGMA user_version = {};", SCHEMA_VERSION + 1))
+            .unwrap();
+        drop(ix);
+        let err = VaultIndex::open(&f.db, &f.root)
+            .err()
+            .expect("a newer index is refused");
+        assert!(err.to_string().contains("newer"), "{err}");
+        let conn = rusqlite::Connection::open(&f.db).unwrap();
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1, "the index was kept");
+    }
 }

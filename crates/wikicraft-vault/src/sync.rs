@@ -660,16 +660,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn open_rebuilds_an_index_written_by_another_schema_version() {
+    fn open_rebuilds_an_index_written_by_an_older_schema_version() {
         let f = fx(&[("a.md", "x")]);
         let mut ix = open(&f);
         ix.reconcile().unwrap();
         ix.conn
-            .execute_batch("PRAGMA user_version = 999; ALTER TABLE notes RENAME TO old_notes;")
+            .execute_batch("PRAGMA user_version = 1; ALTER TABLE notes RENAME TO old_notes;")
             .unwrap();
         drop(ix);
         let mut ix = open(&f);
-        assert!(paths(&ix).is_empty(), "a foreign index is thrown away");
+        assert!(paths(&ix).is_empty(), "an older index is thrown away");
         assert_eq!(
             ix.reconcile().unwrap().indexed,
             1,
