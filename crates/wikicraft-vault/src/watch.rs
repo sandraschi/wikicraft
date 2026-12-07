@@ -100,6 +100,42 @@ fn full_sync(ix: &mut VaultIndex) {
     }
 }
 
+/// Notes embedded per pass, so a stop request or a file event is never far away.
+const EMBED_BATCH: usize = 64;
+
+/// Bring the vectors up to date, a batch at a time, but only in a vault that already has
+/// vectors: a vault opts in with `vault embed` or a first `rag` call, never by being
+/// watched, so starting a server never downloads a model on its own.
+fn embed_backlog(
+    ix: &mut VaultIndex,
+    stop: &AtomicBool,
+    mut pass: impl FnMut(&mut VaultIndex) -> Result<crate::semantic::EmbedReport, VaultError>,
+) {
+    match ix.embed_status() {
+        Ok(s) if s.model.is_some() && s.embedded < s.notes => {}
+        _ => return,
+    }
+    while !stop.load(Ordering::Relaxed) {
+        match pass(ix) {
+            Ok(r) if r.remaining == 0 || r.notes == 0 => break,
+            Ok(_) => {}
+            Err(e) => {
+                log(ix.root(), format!("embedding stopped: {e}"));
+                break;
+            }
+        }
+    }
+}
+
+fn embed_in_background(ix: &mut VaultIndex, stop: &AtomicBool) {
+    if !crate::semantic::SEMANTIC_BUILT || std::env::var_os("WIKICRAFT_NO_EMBED").is_some() {
+        return;
+    }
+    embed_backlog(ix, stop, |ix| {
+        crate::semantic::with_default_embedder(|e| ix.embed_pending(e, EMBED_BATCH))
+    });
+}
+
 /// What a batch of events asks for: single notes to refresh, or a full reconcile.
 fn plan(root: &Path, events: &[DebouncedEvent]) -> (BTreeSet<String>, bool) {
     let mut notes = BTreeSet::new();
@@ -144,6 +180,7 @@ fn run(index_path: &Path, root: &Path, rx: &Receiver<DebounceEventResult>, stop:
         }
     };
     full_sync(&mut ix);
+    embed_in_background(&mut ix, stop);
     let mut last_full = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         match rx.recv_timeout(Duration::from_millis(250)) {
@@ -161,6 +198,7 @@ fn run(index_path: &Path, root: &Path, rx: &Receiver<DebounceEventResult>, stop:
                 }
                 if full || !notes.is_empty() {
                     let _ = ix.record_event();
+                    embed_in_background(&mut ix, stop);
                 }
             }
             Ok(Err(errors)) => {
@@ -171,6 +209,7 @@ fn run(index_path: &Path, root: &Path, rx: &Receiver<DebounceEventResult>, stop:
             Err(RecvTimeoutError::Timeout) => {
                 if last_full.elapsed() >= FULL_SYNC_EVERY {
                     full_sync(&mut ix);
+                    embed_in_background(&mut ix, stop);
                     last_full = Instant::now();
                 }
             }
@@ -199,6 +238,60 @@ mod tests {
 
     fn notes(db: &std::path::Path, root: &std::path::Path) -> usize {
         VaultIndex::open(db, root).unwrap().status().unwrap().notes
+    }
+
+    struct Flat;
+    impl crate::semantic::Embedder for Flat {
+        fn model_id(&self) -> String {
+            "flat".into()
+        }
+        fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, VaultError> {
+            Ok(texts.iter().map(|_| vec![1.0, 0.0]).collect())
+        }
+    }
+
+    #[test]
+    fn a_vault_without_vectors_is_not_embedded_by_the_watcher() {
+        let f = fx(&[("a.md", "x"), ("b.md", "y")]);
+        let mut ix = VaultIndex::open(&f.db, &f.root).unwrap();
+        ix.reconcile().unwrap();
+        let mut passes = 0;
+        embed_backlog(&mut ix, &AtomicBool::new(false), |ix| {
+            passes += 1;
+            ix.embed_pending(&mut Flat, 1)
+        });
+        assert_eq!(passes, 0);
+        assert!(ix.embed_status().unwrap().model.is_none());
+    }
+
+    #[test]
+    fn an_opted_in_vault_is_embedded_in_batches_until_done() {
+        let f = fx(&[("a.md", "x"), ("b.md", "y"), ("c.md", "z")]);
+        let mut ix = VaultIndex::open(&f.db, &f.root).unwrap();
+        ix.reconcile().unwrap();
+        ix.embed_pending(&mut Flat, 1).unwrap();
+        let mut passes = 0;
+        embed_backlog(&mut ix, &AtomicBool::new(false), |ix| {
+            passes += 1;
+            ix.embed_pending(&mut Flat, 1)
+        });
+        assert_eq!(passes, 2);
+        let s = ix.embed_status().unwrap();
+        assert_eq!((s.embedded, s.notes), (3, 3));
+    }
+
+    #[test]
+    fn a_stop_request_ends_the_embedding_backlog() {
+        let f = fx(&[("a.md", "x"), ("b.md", "y"), ("c.md", "z")]);
+        let mut ix = VaultIndex::open(&f.db, &f.root).unwrap();
+        ix.reconcile().unwrap();
+        ix.embed_pending(&mut Flat, 1).unwrap();
+        let mut passes = 0;
+        embed_backlog(&mut ix, &AtomicBool::new(true), |ix| {
+            passes += 1;
+            ix.embed_pending(&mut Flat, 1)
+        });
+        assert_eq!(passes, 0);
     }
 
     #[test]

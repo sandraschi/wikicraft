@@ -22,6 +22,10 @@ pub use naming::{generate_permalink, note_rel_path, sanitize_filename};
 pub use note::{decode, parse_note, ParsedNote};
 pub use query::{DirListing, NoteHit, NoteRecord, NoteSummary, SearchType, VaultStatus};
 pub use registry::{Registry, VaultEntry};
+pub use semantic::{
+    chunk_text, models_dir, with_default_embedder, EmbedReport, EmbedStatus, Embedder, SemanticHit,
+    SEMANTIC_BUILT,
+};
 pub use sync::SyncReport;
 pub use watch::{start_watcher, WatchHandle};
 pub use write::{EditMode, WriteOutcome};

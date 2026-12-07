@@ -124,6 +124,104 @@ fn excerpt(text: &str) -> String {
 
 const PENDING: &str = "embedded_hash IS NULL OR embedded_hash != content_hash";
 
+/// Where downloaded models are kept: `%LOCALAPPDATA%\wikicraft\models` on Windows,
+/// `$XDG_CACHE_HOME` or `~/.cache` plus `wikicraft/models` elsewhere.
+pub fn models_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("wikicraft").join("models")
+}
+
+#[cfg(feature = "semantic")]
+mod model {
+    use super::{models_dir, Embedder};
+    use crate::error::VaultError;
+    use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
+
+    /// The model memops used, so search quality stays familiar.
+    pub const MODEL_ID: &str = "BAAI/bge-small-en-v1.5";
+    /// BGE models rank better when queries (not documents) carry this instruction.
+    const QUERY_PREFIX: &str = "Represent this sentence for searching relevant passages: ";
+
+    pub struct FastEmbedder {
+        model: TextEmbedding,
+    }
+
+    fn err(e: impl std::fmt::Display) -> VaultError {
+        VaultError::Config(format!("embedding model: {e}"))
+    }
+
+    impl Embedder for FastEmbedder {
+        fn model_id(&self) -> String {
+            MODEL_ID.to_string()
+        }
+        fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>, VaultError> {
+            self.model.embed(texts, Some(64)).map_err(err)
+        }
+        fn embed_query(&mut self, query: &str) -> Result<Vec<f32>, VaultError> {
+            self.embed(&[format!("{QUERY_PREFIX}{query}")])?
+                .into_iter()
+                .next()
+                .ok_or_else(|| err("no vector for the query"))
+        }
+    }
+
+    /// Load the model, downloading it (about 130 MB) into `models_dir()` on first use.
+    pub fn default_embedder() -> Result<Box<dyn Embedder + Send>, VaultError> {
+        let dir = models_dir();
+        std::fs::create_dir_all(&dir)?;
+        let model = TextEmbedding::try_new(
+            InitOptions::new(EmbeddingModel::BGESmallENV15)
+                .with_cache_dir(dir)
+                .with_show_download_progress(false),
+        )
+        .map_err(err)?;
+        Ok(Box::new(FastEmbedder { model }))
+    }
+}
+
+#[cfg(feature = "semantic")]
+pub use model::{default_embedder, MODEL_ID};
+
+/// True when this build can load an embedding model (the `semantic` feature).
+pub const SEMANTIC_BUILT: bool = cfg!(feature = "semantic");
+
+/// Run `f` with the process-wide embedding model, loading it on first use. The model is
+/// loaded once per process and shared, so the MCP tools and the watchers do not each hold
+/// a copy. Without the `semantic` feature this always fails, so callers need no `cfg`.
+pub fn with_default_embedder<T>(
+    f: impl FnOnce(&mut dyn Embedder) -> Result<T, VaultError>,
+) -> Result<T, VaultError> {
+    #[cfg(feature = "semantic")]
+    {
+        use std::sync::{Mutex, OnceLock};
+        type Shared = Mutex<Option<Box<dyn Embedder + Send>>>;
+        static SHARED: OnceLock<Shared> = OnceLock::new();
+        let mut guard = SHARED
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.is_none() {
+            *guard = Some(default_embedder()?);
+        }
+        match guard.as_mut() {
+            Some(model) => f(model.as_mut()),
+            None => Err(VaultError::Config("embedding model not loaded".to_string())),
+        }
+    }
+    #[cfg(not(feature = "semantic"))]
+    {
+        let _ = f;
+        Err(VaultError::Config(
+            "this build has no semantic search (built without the `semantic` feature)".to_string(),
+        ))
+    }
+}
+
 impl VaultIndex {
     fn stored_model(&self) -> Result<Option<String>, VaultError> {
         Ok(self
@@ -638,6 +736,35 @@ pub(crate) mod tests {
             .filter(|e| e.as_ref().unwrap().file_type().is_file())
             .count();
         assert_eq!(files, 3);
+    }
+
+    /// Downloads the real model on first run, so it is opt-in:
+    /// `cargo test -p wikicraft-vault --features semantic -- --ignored real_model`.
+    #[cfg(feature = "semantic")]
+    #[test]
+    #[ignore]
+    fn real_model_finds_the_related_note() {
+        let f = fx(NOTES);
+        let mut ix = open(&f);
+        ix.reconcile().unwrap();
+        let mut e = default_embedder().unwrap();
+        ix.embed_pending(e.as_mut(), 100).unwrap();
+        let hits = ix
+            .semantic_search(e.as_mut(), "what should I make for dinner tonight", 3, 0.0)
+            .unwrap();
+        assert_eq!(hits[0].path, "food/pasta.md", "{hits:?}");
+        let hits = ix
+            .semantic_search(e.as_mut(), "walking machine with motors", 3, 0.0)
+            .unwrap();
+        assert_eq!(hits[0].path, "robots/bumi.md", "{hits:?}");
+    }
+
+    #[cfg(not(feature = "semantic"))]
+    #[test]
+    fn without_the_feature_the_shared_model_is_an_error_not_a_panic() {
+        let r = with_default_embedder(|_| Ok(()));
+        assert!(r.is_err());
+        assert!(!SEMANTIC_BUILT);
     }
 
     #[test]
