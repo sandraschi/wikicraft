@@ -197,3 +197,7 @@ wikicraft-mcp vault rag "how does the robot gateway talk to the mesh?"
 Not built yet: editing vault notes in the window, the cutover from memops. The wiki tools and the wiki itself are unchanged; the server
 now lists 25 tools (with the five read-only document-space tools added in Tier 7 D5), or 28 with
 `--adn-aliases`.
+
+## Product Requirements
+
+- [Product Requirements Document (PRD)](docs/PRD.md) — plain-language overview (Part 1) and engineering specification (Part 2).
