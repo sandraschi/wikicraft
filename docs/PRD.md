@@ -1,5 +1,17 @@
 # WikiCraft: Product Requirements Document
 
+## Part 1: What WikiCraft Is (For Founders & Friends)
+
+Every small business carries critical knowledge in the founders' heads — how to onboard a new teammate, why a key technical decision was made, how a recurring process works, or what the company handbook says. When someone asks a question six months later, nobody can find the answer.
+
+**WikiCraft** is a clean, local-first company handbook and knowledge base. You write plain Markdown pages linked together like a personal encyclopedia, record important architecture and business decisions in a structured log, search everything instantly offline, and export a clean static website or sync with a repository wiki whenever you want.
+
+**What WikiCraft deliberately does not do:** It does not trap your notes in a proprietary cloud format — every page stays readable, portable Markdown on your own machine.
+
+---
+
+## Part 2: Engineering & Acceptance Specification
+
 Status 1 December 2026. The window has all eight menus: File, Edit, View, Insert, Modify, Commands, Window, and Help, in English and German. File has New Page, Save Page, Import Folder, Export Static Site, Open Site Folder, and Refresh. Insert adds a wiki-link, code block, table, or heading at the editor cursor and creates a new proposed ADR. Modify has Edit Page, Discard Changes, and Tidy Markdown. Commands runs search, the demo seed, MCD section ingest, GitHub wiki pull, push, and status, and site export. Open Recent, Save As, Find / Replace, Rename Slug, Update ADR Status, and Refactor Links below are still the target. Undo and the canvas items are still disabled.
 
 Earlier status, 13 November 2026: FTS5, wiki-links, ADR state, and a GitHub wiki export exist. The test suite is five functions under version 0.3.0. The window has File, Edit, View, Window, and Help. View switches Pages, ADRs, Search, and Graph. The New, Open, and Save rows below are still the target. Undo, cut, and the canvas items are on the menu and disabled.
