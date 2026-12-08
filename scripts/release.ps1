@@ -93,7 +93,8 @@ if (-not $SkipGates) {
 
 # ---- Phase 2: release build + smoke -----------------------------------------
 Write-Phase 'Phase 2: release build and smoke'
-cargo build --release --workspace; Need $LASTEXITCODE 'release build'
+# Semantic vault search ships on: the model (about 130 MB) is downloaded on first use only.
+cargo build --release --workspace --features wikicraft-mcp/semantic; Need $LASTEXITCODE 'release build'
 $app = Join-Path $RepoRoot 'target\release\wikicraft.exe'
 $cli = Join-Path $RepoRoot 'target\release\wikicraft-mcp.exe'
 foreach ($f in $app, $cli) { if (-not (Test-Path $f)) { Fail "missing build output: $f" } }
