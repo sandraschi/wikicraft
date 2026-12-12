@@ -202,6 +202,9 @@ enum VaultCmd {
         vault: Option<String>,
         #[arg(long, default_value_t = 5)]
         limit: usize,
+        /// Also weigh full-text matches (helps when exact words matter).
+        #[arg(long)]
+        hybrid: bool,
     },
 }
 
@@ -417,10 +420,12 @@ fn main() -> ExitCode {
                         prompt,
                         vault,
                         limit,
+                        hybrid,
                     } => Command::VaultRag {
                         vault,
                         prompt,
                         limit,
+                        hybrid,
                     },
                 },
             };

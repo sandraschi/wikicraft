@@ -191,6 +191,9 @@ wikicraft-mcp vault rag "how does the robot gateway talk to the mesh?"
 - Over MCP, `rag` embeds up to 25 waiting notes per call, then searches; the result says
   `"engine": "semantic"` and how many notes still wait. A build without the feature, or with no
   model, answers from full text and says so (`"engine": "fts"` plus the reason).
+- `mode: "hybrid"` (CLI `vault rag --hybrid`) also weighs full-text matches. It helps when the
+  exact words matter (a model name, a card like "4090") and can hurt broad questions, where
+  notes sharing many common words push out the best meaning matches, so it is not the default.
 - A watched vault that already has vectors keeps them current in the background, 64 notes at a
   time. Watching alone never downloads the model. `WIKICRAFT_NO_EMBED=1` turns this off.
 

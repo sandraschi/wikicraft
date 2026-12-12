@@ -108,6 +108,8 @@ pub enum Command {
         vault: Option<String>,
         prompt: String,
         limit: usize,
+        /// Fuse full-text matches into the meaning ranking.
+        hybrid: bool,
     },
     /// One of the MCP vault tools (`wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav`).
     VaultCall {
@@ -1573,12 +1575,14 @@ pub fn dispatch(cmd: &Command, ctx: &mut Ctx) -> Result<Value, String> {
             vault,
             prompt,
             limit,
+            hybrid,
         } => {
             let args = json!({ "op": {
                 "operation": "rag",
                 "prompt": prompt,
                 "limit": limit,
                 "project": vault,
+                "mode": if *hybrid { "hybrid" } else { "semantic" },
             }});
             vault_tools::call(vault_tools::VaultTool::Search, &args)
         }

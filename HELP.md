@@ -94,6 +94,8 @@ wikicraft-mcp vault read "robotics/robofang-mesh"
 # Search by meaning (builds with --features semantic): make vectors once, then ask
 wikicraft-mcp vault embed [--vault depot] [--max 200]
 wikicraft-mcp vault rag "what did I decide about the gateway?" [--limit 5]
+# Also weigh exact words (model names, part numbers)
+wikicraft-mcp vault rag "local model on the 4090" --hybrid
 ```
 
 Registry: `%LOCALAPPDATA%\wikicraft\vaults.toml` (override with `WIKICRAFT_VAULTS`).

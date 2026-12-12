@@ -4,6 +4,9 @@
   (BAAI/bge-small-en-v1.5 through fastembed, no cloud call) in builds with the `semantic`
   feature; other builds answer from full text and say so (`"engine": "fts"`). Release builds
   (`scripts/release.ps1`) have the feature on.
+- `rag` with `mode: "hybrid"` (CLI `--hybrid`) fuses meaning and full-text matches by
+  reciprocal rank fusion; each hit says what matched. Meaning alone stays the default: on
+  real prompts it did better for broad questions, hybrid for exact names and part numbers.
 - CLI: `wikicraft-mcp vault embed [--max N]` makes the vectors (the model, about 130 MB, is
   downloaded once to `%LOCALAPPDATA%\wikicraft\models`); `wikicraft-mcp vault rag "..."`.
 - Vectors live in the vault index (index version 3), never in the vault folder. Watched vaults

@@ -138,6 +138,10 @@ fn vault_rag_and_embed_without_the_semantic_feature() {
     assert_eq!(rag.json["result"]["engine"], "fts");
     assert_eq!(rag.json["result"]["results"][0]["path"], "bumi.md");
 
+    let hybrid = run(d, &["vault", "rag", "humanoid robot", "--hybrid"]);
+    assert!(hybrid.ok, "{}", hybrid.stderr);
+    assert_eq!(hybrid.json["result"]["engine"], "fts");
+
     let embed = run(d, &["vault", "embed"]);
     assert!(!embed.ok);
     assert!(embed.stderr.contains("semantic"), "{}", embed.stderr);

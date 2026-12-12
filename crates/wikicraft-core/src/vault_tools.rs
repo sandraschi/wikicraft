@@ -236,19 +236,159 @@ fn notes(operation: &str, op: &Value) -> Result<Value, String> {
 /// waits for `vault embed` or the watcher.
 pub const RAG_EMBED_BUDGET: usize = 25;
 
-/// Semantic `rag`: top up the vectors a little, then rank by meaning. Returns the hits and
-/// how many notes still have no vectors.
+/// One `rag` result: a note found by meaning, by its words, or both.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RagHit {
+    pub path: String,
+    pub title: String,
+    /// Reciprocal rank fusion score: higher is better, only comparable within one answer.
+    pub score: f64,
+    /// Cosine similarity of the best chunk, when the meaning search found the note.
+    pub semantic_score: Option<f32>,
+    pub excerpt: String,
+    /// "meaning", "words" or both.
+    pub matched: Vec<&'static str>,
+}
+
+/// Rank fusion constant: the usual 60, so a note near the top of one list and absent from the
+/// other still beats one deep in both.
+const RRF_K: f64 = 60.0;
+
+/// Merge the meaning and full-text rankings with reciprocal rank fusion. Each list adds
+/// 1 / (60 + rank) for the notes it holds. Ties go to the meaning match, then to the path.
+pub fn fuse(
+    semantic: Vec<wikicraft_vault::SemanticHit>,
+    words: Vec<wikicraft_vault::NoteHit>,
+    limit: usize,
+) -> Vec<RagHit> {
+    let mut by_path: std::collections::HashMap<String, RagHit> = Default::default();
+    let mut sem_rank: std::collections::HashMap<String, usize> = Default::default();
+    for (rank, h) in semantic.into_iter().enumerate() {
+        sem_rank.insert(h.path.clone(), rank);
+        by_path.insert(
+            h.path.clone(),
+            RagHit {
+                path: h.path,
+                title: h.title,
+                score: 1.0 / (RRF_K + rank as f64 + 1.0),
+                semantic_score: Some(h.score),
+                excerpt: h.excerpt,
+                matched: vec!["meaning"],
+            },
+        );
+    }
+    for (rank, h) in words.into_iter().enumerate() {
+        let add = 1.0 / (RRF_K + rank as f64 + 1.0);
+        match by_path.get_mut(&h.path) {
+            Some(hit) => {
+                hit.score += add;
+                hit.matched.push("words");
+            }
+            None => {
+                by_path.insert(
+                    h.path.clone(),
+                    RagHit {
+                        path: h.path,
+                        title: h.title,
+                        score: add,
+                        semantic_score: None,
+                        excerpt: h.snippet,
+                        matched: vec!["words"],
+                    },
+                );
+            }
+        }
+    }
+    let mut hits: Vec<RagHit> = by_path.into_values().collect();
+    hits.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| {
+                let ra = sem_rank.get(&a.path).copied().unwrap_or(usize::MAX);
+                let rb = sem_rank.get(&b.path).copied().unwrap_or(usize::MAX);
+                ra.cmp(&rb)
+            })
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    hits.truncate(limit);
+    hits
+}
+
+/// How deep each list is read before fusing: enough that a note ranked well by one search
+/// but not the other can still surface.
+fn fuse_depth(limit: usize) -> usize {
+    (limit * 4).clamp(20, 100)
+}
+
+/// How `rag` ranks when a model is there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RagMode {
+    /// By meaning alone (the default: it did better on most real prompts).
+    Semantic,
+    /// Meaning fused with full-text matches; helps when the exact words matter.
+    Hybrid,
+}
+
+impl RagMode {
+    pub fn parse(s: Option<&str>) -> Option<RagMode> {
+        match s.map(|s| s.trim().to_lowercase()).as_deref() {
+            None | Some("") | Some("semantic") => Some(RagMode::Semantic),
+            Some("hybrid") => Some(RagMode::Hybrid),
+            _ => None,
+        }
+    }
+
+    fn engine(self) -> &'static str {
+        match self {
+            RagMode::Semantic => "semantic",
+            RagMode::Hybrid => "hybrid",
+        }
+    }
+}
+
+/// Meaning hits as `rag` results, score = cosine similarity.
+pub fn meaning_only(semantic: Vec<wikicraft_vault::SemanticHit>) -> Vec<RagHit> {
+    semantic
+        .into_iter()
+        .map(|h| RagHit {
+            path: h.path,
+            title: h.title,
+            score: f64::from(h.score),
+            semantic_score: Some(h.score),
+            excerpt: h.excerpt,
+            matched: vec!["meaning"],
+        })
+        .collect()
+}
+
+/// Model-backed `rag`: top up the vectors a little, rank by meaning, and in hybrid mode fuse
+/// with full-text matches. Returns the hits and how many notes still have no vectors.
 fn rag_semantic(
     ix: &mut VaultIndex,
     prompt: &str,
     limit: usize,
     min_score: f32,
-) -> Result<(Vec<wikicraft_vault::SemanticHit>, usize), VaultError> {
-    wikicraft_vault::with_default_embedder(|emb| {
+    mode: RagMode,
+) -> Result<(Vec<RagHit>, usize), VaultError> {
+    let depth = match mode {
+        RagMode::Semantic => limit,
+        RagMode::Hybrid => fuse_depth(limit),
+    };
+    let (semantic, remaining) = wikicraft_vault::with_default_embedder(|emb| {
         let report = ix.embed_pending(emb, RAG_EMBED_BUDGET)?;
-        let hits = ix.semantic_search(emb, prompt, limit, min_score)?;
+        let hits = ix.semantic_search(emb, prompt, depth, min_score)?;
         Ok((hits, report.remaining))
-    })
+    })?;
+    if mode == RagMode::Semantic {
+        return Ok((meaning_only(semantic), remaining));
+    }
+    let query = prompt_to_fts(prompt);
+    let words = if query.is_empty() {
+        Vec::new()
+    } else {
+        ix.search(&query, SearchType::Text, depth, 0)?
+    };
+    Ok((fuse(semantic, words, limit), remaining))
 }
 
 /// A natural-language prompt as an FTS5 query: its words, any of them, best matches first.
@@ -290,9 +430,20 @@ fn search(operation: &str, op: &Value) -> Result<Value, String> {
             let prompt = need(op, "prompt")?;
             let limit = num_arg(op, "limit", 5).clamp(1, 50);
             let min_score = op.get("min_score").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-            match rag_semantic(&mut ix, prompt, limit, min_score) {
+            let mode_s = str_arg(op, "mode");
+            let mode = RagMode::parse(mode_s).ok_or_else(|| {
+                format!(
+                    "unknown rag mode {:?}: use semantic or hybrid",
+                    mode_s.unwrap_or("")
+                )
+            })?;
+            match rag_semantic(&mut ix, prompt, limit, min_score, mode) {
                 Ok((hits, pending)) => {
-                    let mut summary = format!("{} result(s) by meaning", hits.len());
+                    let how = match mode {
+                        RagMode::Semantic => "by meaning",
+                        RagMode::Hybrid => "by meaning and words",
+                    };
+                    let mut summary = format!("{} result(s) {how}", hits.len());
                     if pending > 0 {
                         summary.push_str(&format!(
                             "; {pending} note(s) have no vectors yet and were not searched \
@@ -302,7 +453,7 @@ fn search(operation: &str, op: &Value) -> Result<Value, String> {
                     Ok(done(
                         "rag",
                         summary,
-                        json!({ "results": hits, "engine": "semantic", "pending": pending, "vault": entry.name }),
+                        json!({ "results": hits, "engine": mode.engine(), "pending": pending, "vault": entry.name }),
                     ))
                 }
                 Err(why) => {
@@ -566,10 +717,10 @@ fn search_spec(name: &str) -> Value {
     let s = json!({ "type": "string" });
     portmanteau(
         name,
-        "Vault search (memops adn_search): query (full text with AND/OR/NOT, or by title, permalink, tag), rag (ranked by meaning with a local embedding model; full-text when the build or model has none, see `engine` in the result), reindex (sync the index with the files).",
+        "Vault search (memops adn_search): query (full text with AND/OR/NOT, or by title, permalink, tag), rag (by meaning with a local embedding model, or mode=hybrid to fuse in full-text matches; full text only when the build or model has none, see `engine` in the result), reindex (sync the index with the files).",
         vec![
             op_schema("query", json!({ "text": s, "search_type": { "enum": ["text", "title", "permalink", "tag"], "default": "text" }, "page": { "type": "integer" }, "page_size": { "type": "integer" } }), &["text"]),
-            op_schema("rag", json!({ "prompt": s, "limit": { "type": "integer" }, "min_score": { "type": "number" } }), &["prompt"]),
+            op_schema("rag", json!({ "prompt": s, "limit": { "type": "integer" }, "min_score": { "type": "number" }, "mode": { "enum": ["semantic", "hybrid"], "default": "semantic", "description": "semantic ranks by meaning; hybrid also weighs full-text matches (better when exact words matter)" } }), &["prompt"]),
             op_schema("reindex", json!({ "mode": { "enum": ["full", "incremental"] } }), &[]),
         ],
     )
@@ -629,6 +780,71 @@ mod tests {
             "\"what\" OR \"the\" OR \"humanoid\" OR \"gateway\""
         );
         assert_eq!(prompt_to_fts("a b ?"), "");
+    }
+
+    fn sem(path: &str, score: f32) -> wikicraft_vault::SemanticHit {
+        wikicraft_vault::SemanticHit {
+            path: path.into(),
+            title: path.into(),
+            score,
+            excerpt: format!("{path} chunk"),
+        }
+    }
+
+    fn word(path: &str) -> wikicraft_vault::NoteHit {
+        wikicraft_vault::NoteHit {
+            path: path.into(),
+            title: path.into(),
+            permalink: None,
+            snippet: format!("{path} snippet"),
+        }
+    }
+
+    #[test]
+    fn a_note_both_searches_find_ranks_first() {
+        let fused = fuse(
+            vec![sem("a", 0.8), sem("b", 0.7), sem("c", 0.6)],
+            vec![word("c"), word("d")],
+            10,
+        );
+        let paths: Vec<&str> = fused.iter().map(|h| h.path.as_str()).collect();
+        assert_eq!(paths[0], "c", "{paths:?}");
+        assert_eq!(fused[0].matched, vec!["meaning", "words"]);
+        assert_eq!(fused[0].semantic_score, Some(0.6));
+        assert_eq!(paths.len(), 4);
+        assert!(paths.contains(&"d"), "a note only full text finds is kept");
+        let d = fused.iter().find(|h| h.path == "d").unwrap();
+        assert_eq!(d.semantic_score, None);
+        assert_eq!(d.excerpt, "d snippet");
+    }
+
+    #[test]
+    fn meaning_only_keeps_the_cosine_order_and_score() {
+        let hits = meaning_only(vec![sem("a", 0.8), sem("b", 0.7)]);
+        assert_eq!(hits[0].path, "a");
+        assert!((hits[0].score - 0.8).abs() < 1e-6);
+        assert_eq!(hits[1].matched, vec!["meaning"]);
+        assert_eq!(hits[1].semantic_score, Some(0.7));
+    }
+
+    #[test]
+    fn rag_modes_parse() {
+        assert_eq!(RagMode::parse(None), Some(RagMode::Semantic));
+        assert_eq!(RagMode::parse(Some("Hybrid")), Some(RagMode::Hybrid));
+        assert_eq!(RagMode::parse(Some("semantic")), Some(RagMode::Semantic));
+        assert_eq!(RagMode::parse(Some("fuzzy")), None);
+    }
+
+    #[test]
+    fn fused_results_respect_the_limit_and_keep_order_stable() {
+        let fused = fuse(
+            vec![sem("a", 0.9), sem("b", 0.8)],
+            vec![word("x"), word("y")],
+            3,
+        );
+        let paths: Vec<&str> = fused.iter().map(|h| h.path.as_str()).collect();
+        // Same rank in either list scores the same; ties go to the meaning match, then path.
+        assert_eq!(paths, vec!["a", "x", "b"]);
     }
 
     #[test]

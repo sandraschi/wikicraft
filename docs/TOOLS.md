@@ -68,7 +68,7 @@ result is `{"success": true, "operation": ..., "summary": ..., "result": {...}}`
 | Tool | Operations |
 |---|---|
 | `wiki_vault_notes` | `write` (title, content, folder = inbox, tags), `read` (identifier), `edit` (identifier, mode = append / prepend / replace_section / find_replace, content, section, find_text), `delete` (to the vault `.trash`), `move` (identifier, destination), `quick` (content, tags), `daily` (content, tags) |
-| `wiki_vault_search` | `query` (text, search_type = text / title / permalink / tag, page, page_size), `rag` (prompt, limit, min_score; ranked by meaning in a `semantic` build: embeds up to 25 waiting notes first, result has `"engine": "semantic"` and `"pending"`; otherwise full text with `"engine": "fts"`, `"fallback": "fts"` and the reason in `"note"`), `reindex` |
+| `wiki_vault_search` | `query` (text, search_type = text / title / permalink / tag, page, page_size), `rag` (prompt, limit, min_score, mode = semantic / hybrid; ranked by meaning in a `semantic` build: embeds up to 25 waiting notes first, result has `"engine": "semantic"` and `"pending"`; `mode: "hybrid"` fuses full-text matches in by reciprocal rank fusion, `"engine": "hybrid"`, each hit says what `matched` (meaning, words); otherwise full text with `"engine": "fts"`, `"fallback": "fts"` and the reason in `"note"`), `reindex` |
 | `wiki_vault_nav` | `ls` (path), `recent` (timeframe: today, yesterday, 12h, 7d, 2w), `status`, `sync`, `backlinks` (identifier), `build_context` (url, depth 1-3, max_related) |
 
 `wikicraft-mcp --adn-aliases mcp` (or `serve`) also lists them as `adn_notes`, `adn_search`,
