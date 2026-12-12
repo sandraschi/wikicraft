@@ -55,3 +55,7 @@ status sections and user warnings in nine repos. Full rules:
   (15 or more) or removes 3 or more headings. A removal Sandra asked for passes with
   `Docs-Removal-Approved: <who and why>` in the message. Enable once per clone:
   `git config core.hooksPath .githooks`. Never use `--no-verify`; if a hook blocks you, stop and ask.
+
+## Release notes
+
+- `CHANGELOG.md` is the full history, newest first; the installer ships it. `CHANGELOG_LATEST.md` holds the notes for the GitHub release. Every release updates both: add the new version's section to the top of `CHANGELOG.md` with the same facts as `CHANGELOG_LATEST.md`.
