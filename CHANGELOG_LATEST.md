@@ -1,4 +1,7 @@
-## Unreleased
+## WikiCraft v0.4.1 (2026-12-12)
+
+Semantic search for vault spaces. The owner's manual for v0.4.0 still applies; its EPUB and
+PDF stay attached to the v0.4.0 release.
 
 - Vault spaces V4: semantic search. `rag` finds notes by meaning with a local model
   (BAAI/bge-small-en-v1.5 through fastembed, no cloud call) in builds with the `semantic`

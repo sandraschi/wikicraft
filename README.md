@@ -139,7 +139,7 @@ disposable index beside it and answers queries from that index. Indexing and rea
 write to the vault folder. This is the first tier of moving the memops (advanced-memory-mcp)
 note store into WikiCraft; design in `docs/specs/2026-12-01-vault-spaces-design.md`.
 
-What works today (v0.3.1 + unreleased):
+What works today (v0.4.1):
 
 ```powershell
 wikicraft-mcp vault add depot C:\path\to\notes      # register; new vaults are read-only
