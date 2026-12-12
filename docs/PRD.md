@@ -2,11 +2,13 @@
 
 ## Part 1: What WikiCraft Is (For Founders & Friends)
 
-Every small business carries critical knowledge in the founders' heads — how to onboard a new teammate, why a key technical decision was made, how a recurring process works, or what the company handbook says. When someone asks a question six months later, nobody can find the answer.
+Every small business carries critical knowledge in the founders' heads: how to onboard a new teammate, why a key technical decision was made, how a recurring process works, or what the company handbook says. When someone asks a question six months later, nobody can find the answer.
 
 **WikiCraft** is a clean, local-first company handbook and knowledge base. You write plain Markdown pages linked together like a personal encyclopedia, record important architecture and business decisions in a structured log, search everything instantly offline, and export a clean static website or sync with a repository wiki whenever you want.
 
-**What WikiCraft deliberately does not do:** It does not trap your notes in a proprietary cloud format — every page stays readable, portable Markdown on your own machine.
+WikiCraft also keeps two other kinds of things in the same place. Document spaces hold the papers people lose (contracts, insurance policies, invoices, ID copies), encrypted on your own disk, read by OCR and watched for deadlines. Vault spaces open an existing folder of markdown notes without changing it, so you and your AI assistants can search it by words or by meaning, with no cloud service involved.
+
+**What WikiCraft deliberately does not do:** It does not trap your notes in a proprietary cloud format. Every page stays readable, portable Markdown on your own machine.
 
 ---
 
@@ -56,7 +58,8 @@ In accordance with [`CRAFT_MENU_BAR_STANDARD.md`](../../mcp-central-docs/standar
 
 ## Vault spaces (memops functionality)
 
-Status 1 December 2026: tier V1 is built, CLI only and read-only. Design:
+Status 12 December 2026: tiers V1 to V4 are built and released (v0.4.0, v0.4.1); the switch from
+memops is not done. Earlier status, 1 December 2026: tier V1 built, CLI only and read-only. Design:
 `docs/specs/2026-12-01-vault-spaces-design.md`. Plan for V1: `docs/plans/2026-12-01-vault-spaces-v1.md`.
 
 A vault space serves an existing folder of markdown notes (Sandra's memops vault first) with the
@@ -81,15 +84,24 @@ call shapes for agents, a write path that cannot half-write a note, and visible 
 - Built (V4, 2026-12-08): semantic search behind the `semantic` cargo feature. Local model
   BAAI/bge-small-en-v1.5 through fastembed (no cloud call), notes chunked (1000 chars, 200
   overlap), vectors kept in the vault index, brute-force cosine search. `rag` uses it,
-  `vault embed` and `vault rag` on the CLI, the watcher keeps opted-in vaults current. Default
-  builds answer `rag` from full text and say so. Plan: `docs/plans/2026-12-08-vault-spaces-v4.md`.
+  `vault embed` and `vault rag` on the CLI, the watcher keeps opted-in vaults current. Builds
+  without the feature answer `rag` from full text and say so. Plan:
+  `docs/plans/2026-12-08-vault-spaces-v4.md`. Live vault: 3,445 notes, about 21,000 chunks,
+  embedded in 28 minutes on the CPU; the index grew from 47.5 to 127 MB.
+- Released (v0.4.1, 2026-12-12): release builds have semantic search on. `rag` has
+  `mode: "hybrid"` (CLI `--hybrid`), reciprocal rank fusion of meaning and full-text matches.
+  Meaning alone stays the default: on five real prompts it did better for broad questions,
+  hybrid for exact names and part numbers. An older WikiCraft now refuses a newer vault index
+  instead of wiping it.
 - Not built: editing vault notes in the window; the cutover from memops.
 - Out of scope: memops distillers, skill tooling, import/export formats, LLM enrichment,
   multi-machine sync.
 
 ## Document spaces (scanned and digital papers)
 
-Status 2 December 2026: designed, not built. Design:
+Status 12 December 2026: built and released in v0.4.0 (Tier 7, D0 to D7). Open: the visual
+scan dialog with a dragged scan area (D2s; the scanner CLI and preset areas work). Earlier
+status, 2 December 2026: designed, not built. Design:
 `docs/specs/2026-12-02-document-spaces-design.md`. Plan (Tier 7, phases D0 to D7):
 `docs/plans/2026-12-02-document-spaces-and-skins-plan.md`.
 
@@ -110,7 +122,10 @@ and receipts it must keep (with SMBCraft).
 
 ## Skins
 
-Status 2 December 2026: designed, not built (Tier 6, phases S0 to S4, same plan).
+Status 12 December 2026: S0 and S1 built and released in v0.4.0 (View > Skin, the shared skin
+engine in `craft-biz-ui`); S2 done except golden screenshots (backdrop kept to the gutter,
+markdown colours from skin tokens, Archive Paper and Archive Paper Night); S3 and S4 not started. Earlier status, 2 December 2026: designed, not built
+(Tier 6, phases S0 to S4, same plan).
 The DevCraft skin engine (9 palettes, card frames, backdrops, Sun/Moon) moves into the shared
 `craft-biz-ui` crate as a `skin` module, so WikiCraft and the other back-office crafts can opt in.
 The default skin equals the current theme; every skin passes 7:1 body-text contrast in both modes;
