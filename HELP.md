@@ -1,3 +1,168 @@
+# WikiCraft Help
+
+WikiCraft is a local handbook: markdown pages linked with `[[wiki-links]]`, a log of decisions
+(ADRs), full-text search, a static website export and a GitHub wiki sync. It can also open a
+folder of notes (vault spaces) and keep encrypted papers (document spaces). Everything stays on
+your machine unless you push or export it yourself.
+
+## Get Started
+
+1. **Start the app.** Open WikiCraft from the Start menu (after the setup.exe) or run
+   `wikicraft.exe`. The window opens on View > Pages; a new wiki has no pages yet.
+2. **Load sample pages.** Choose Commands > Seed Demo. Sample architecture pages, wiki-links and
+   ADRs appear in the page list on the left; they are marked as demo content, so you can tell them
+   from your own.
+3. **Read and follow a link.** Click a page in the list (type in the filter box to narrow it
+   down). Click any `[[link]]` in the text to jump to that page; the pages that link back are
+   listed under the text.
+4. **Make your first edit.** Press F2 (Modify > Edit Page), change the text, insert a link with
+   Ctrl+K (Insert > Wiki-Link), then press Ctrl+S (File > Save Page). The page shows your change
+   at once.
+5. **Export a website.** Press Ctrl+E (File > Export Static Site) and pick a folder. Open its
+   `index.html` in a browser: a standalone site with search and the ADR matrix, no internet
+   needed. File > Open Site Folder takes you there.
+
+## Functions
+
+- **Pages.** Write, read and delete markdown pages. Window: File > New Page, Modify > Edit Page,
+  File > Save Page. CLI: `page-save`, `page-get`, `page-list`, `page-delete`. MCP:
+  `wiki_page_save`, `wiki_page_get`, `wiki_page_list`, `wiki_page_delete`.
+- **Links and backlinks.** `[[page-id]]` links pages; every page lists what links to it.
+  Window: Insert > Wiki-Link, View > Wiki Graph. CLI: `backlinks <id>`. MCP:
+  `wiki_page_backlinks`.
+- **Decision log (ADRs).** Decisions as proposed, accepted, rejected or superseded. Window:
+  View > ADR Matrix, Insert > Create ADR Record. CLI: `adr-save`, `adr-get`, `adr-list`. MCP:
+  `wiki_adr_save`, `wiki_adr_get`, `wiki_adr_list`.
+- **Full-text search.** Window: View > Search, Commands > Run FTS Search (Ctrl+Shift+F). CLI:
+  `search <query>`. MCP: `wiki_page_search`.
+- **Import markdown folders.** Window: File > Import Folder, View > Ingest Drawer, Commands >
+  Ingest MCD Section. CLI: `tree-import <dir>`, `watch <dir>`. MCP: `wiki_tree_import`.
+- **GitHub wiki sync.** Window: View > GitHub Wiki Drawer, Commands > Pull GitHub Wiki / Push
+  GitHub Wiki / GitHub Wiki Status. CLI: `gh-pull`, `gh-push`, `gh-status`. MCP: `wiki_gh_pull`,
+  `wiki_gh_push`, `wiki_gh_status`.
+- **Static website.** Window: File > Export Static Site, Commands > Export Site Now. CLI:
+  `site-export <dir>`. MCP: `wiki_site_export`.
+- **HTTP and MCP on one port.** CLI: `serve [--port 11261]`.
+- **Vault spaces.** A folder of notes, indexed and searched (also by meaning), never written
+  unless you allow it. Window: View > Vault. CLI: `vault add`, `sync`, `search`, `read`, `embed`,
+  `rag`. MCP: `wiki_vault_notes`, `wiki_vault_search`, `wiki_vault_nav`.
+- **Document spaces.** Encrypted papers with OCR, dates and reminders. Window: View > Documents /
+  Due Board / Audit Log, File > Import Documents. CLI: `docs ...`. MCP: `wiki_docs_status`,
+  `wiki_docs_list`, `wiki_docs_due`, `wiki_docs_show`, `wiki_docs_read`.
+- **Skins.** Window: View > Skin.
+- **Status and counts.** CLI: `status`. MCP: `wiki_status`.
+
+The Reference part further down describes each of these in detail.
+
+## Usage (GUI, CLI & MCP)
+
+### In the window
+
+Write a decision down: Insert > Create ADR Record adds the next numbered ADR as `proposed`. Fill
+in context, decision and consequences, save with Ctrl+S, then find it in View > ADR Matrix and
+filter by status. Accepting an ADR sends one `adr.accepted` event to the other back-office crafts.
+
+### On the command line
+
+`wikicraft-mcp.exe` sits next to `wikicraft.exe`. Every command prints JSON:
+
+```powershell
+wikicraft-mcp status
+```
+
+```json
+{
+  "actor": "sandr",
+  "adrs_count": 3,
+  "app": "wikicraft",
+  "links_count": 50,
+  "pages_count": 587,
+  "status": "ok",
+  "version": "0.4.1"
+}
+```
+
+(The numbers are from one real wiki; yours will differ.) More: `wikicraft-mcp search "backup AND
+restore"`, `wikicraft-mcp site-export C:\temp\site`, `wikicraft-mcp tools --markdown` for the full
+tool list.
+
+### For agents (MCP)
+
+Add WikiCraft to the agent's MCP config (Claude Desktop, Cursor and others use this shape):
+
+```json
+{
+  "mcpServers": {
+    "wikicraft": {
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\WikiCraft\\wikicraft-mcp.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The agent then sees the `wiki_*` tools listed under Functions; for example `wiki_page_search`
+with `{"query": "release"}` returns matching pages with snippets. `docs/TOOLS.md` lists every
+argument.
+
+## Tips & Tricks
+
+- Ctrl+K inserts `[[...]]` at the cursor; type the page id between the brackets.
+- Vault search understands FTS5 syntax: `wikicraft-mcp vault search "mesh NOT daily"`.
+- F5 (File > Refresh) re-reads the database after another program (an agent, the CLI) changed it.
+- `wikicraft-mcp watch <dir>` keeps a folder of markdown files imported as you edit them.
+- For notes searched by meaning, `vault rag --hybrid` helps when the exact words matter (a model
+  name, a part number); plain `vault rag` is better for broad questions.
+- Ctrl+mouse wheel zooms the whole window, help included.
+- Export the site into a folder you serve with GitHub Pages; it needs no server code.
+
+## Common Pitfalls & Safety
+
+- **A GitHub wiki push publishes everything.** `gh-push` exports all pages and ADRs, commits and
+  pushes them. The wiki of a public repository is public. Check what is in the wiki first.
+- **Document spaces: keep the recovery sheet.** Without the passphrase and without the recovery
+  sheet a document space cannot be opened by anyone, including WikiCraft. The sheet is shown once
+  at creation; print or save it outside the space folder.
+- **"Remember on this PC"** lets anyone signed in to this Windows account open the document space
+  without the passphrase. Turn it on only on a machine only you use.
+- **The Steuerberater export is readable.** `docs export-year` writes unencrypted copies; delete
+  the folder once it has been handed over.
+- **Vault writes are real.** With `read_only = false` agents can change and move notes in that
+  folder (deleted notes go to the vault's `.trash`). New vaults start read-only.
+- **Keep all copies of WikiCraft on the same version.** An older WikiCraft refuses a vault index
+  written by a newer one; update it (and restart editors that keep an old MCP server running).
+- **`serve` listens on 127.0.0.1** (this machine only). Passing another `--host` makes the wiki
+  reachable from the network; do that only on a network you trust.
+
+## Planned Extensions
+
+From `docs/TIERED_PLAN.md` and `docs/PRD.md` (as of 2026-12-13):
+
+- Scan dialog with a visual prescan and a scan area dragged with the mouse (D2s; the scanner
+  command line and preset areas work today).
+- Skins: reference screenshots of every skin (S2), skins for the other back-office crafts (S3),
+  skins for a published site (S4).
+- Editing vault notes in the window (agents can already write through the MCP tools).
+- Moving from the old memory server (memops) to vault spaces for good.
+- Menu items still to come: Open Recent, Save As, Find / Replace, Rename Slug, Update ADR Status,
+  Refactor Links, Undo.
+
+## Other Crafts
+
+- **Back-office crafts (SMBCraft and the suite)** get accepted decisions: accepting an ADR sends
+  an `adr.accepted` event on the craft-biz bus.
+- **DevCraft** can search your notes: point its memory connector (`DEVCRAFT_ADN_URL`) at
+  `wikicraft-mcp --adn-aliases serve`.
+- **advanced-memory-mcp (memops)** shares its note folder: a vault space reads the memops vault,
+  and `--adn-aliases` offers the memops tool names.
+- **mcp-central-docs** supplies standards, patterns and runbooks: Commands > Ingest MCD Section
+  (set `WIKICRAFT_MCD_ROOT`, or keep it as a sibling folder).
+- **GitHub** holds a copy of the wiki: `gh-pull` and `gh-push`.
+
+## Reference
+
+The sections below are the full reference.
+
 # WikiCraft Quick Reference
 
 ## Desktop Workstation (`wikicraft.exe`)
@@ -118,6 +283,7 @@ Encrypted papers, separate from the wiki and from vault notes. The window tabs a
 Spaces live under `%LOCALAPPDATA%\wikicraft\docspaces` (or `WIKICRAFT_DOCSPACE`). Unlock takes about two seconds. The space locks itself after 10 minutes idle. The recovery sheet is shown once at creation; save it outside the space folder. Import leaves the source file where it is. The Due board lists overdue dates, the next 90 days, and retention ended. Retention ended means the paper may be destroyed; WikiCraft does not delete it.
 
 The same store is on the CLI as `wikicraft-mcp docs ...` (create, import, search, due, scan). Agent tools that can read document text are not built yet (D5).
+Update 2026-12-13: they were built in v0.4.0 (D5); see "Agent access to document spaces" below.
 
 ## Agent access to document spaces
 
