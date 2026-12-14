@@ -7,7 +7,7 @@
 
 > Local-first Markdown documentation, SQLite FTS5 full-text search, GitHub Wiki synchronizer, and Architecture Decision Record (ADR) lifecycle studio.
 >
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/wikicraft/releases/download/v0.4.0/wikicraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/wikicraft/releases/download/v0.4.0/wikicraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/wikicraft/releases/download/v0.4.1/wikicraft-manual-v0.4.1.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/wikicraft/releases/download/v0.4.1/wikicraft-manual-v0.4.1.pdf) ([source files](docs/booklet/)).
 
 ![WikiCraft Studio](docs/screenshots/01_wikicraft_studio.png)
 
