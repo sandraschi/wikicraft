@@ -15,8 +15,8 @@ path = "src/main.rs"
 
 [dependencies]
 chrono.workspace = true
-craft-biz = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.4" }
-craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.4" }
+craft-biz = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.5" }
+craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.5" }
 eframe.workspace = true
 egui.workspace = true
 serde.workspace = true
