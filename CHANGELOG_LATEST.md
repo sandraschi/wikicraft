@@ -6,6 +6,7 @@ Changes since v0.4.1.
 
 ## What is new
 
+- Fixed: the standalone window never painted its background, so light mode showed dark text on black.
 - MCP server: the protocol version is negotiated with the client instead of being hardcoded, so clients on an older protocol can connect.
 - Shared window library updated to craft-biz v0.3.7.
 - MIT and Apache-2.0 licence files; the source builds from a fresh clone, without a craft-biz checkout beside it.

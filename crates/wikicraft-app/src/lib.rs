@@ -810,6 +810,11 @@ impl WikiCraftApp {
 }
 
 impl eframe::App for WikiCraftApp {
+    /// This window has no central panel, so the clear colour is its background.
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if self.appearance.skin_on {
             // The skin owns the visuals while it is on, as in DevCraft.
