@@ -7667,7 +7667,7 @@ dependencies = [
 
 [[package]]
 name = "wikicraft-app"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -7686,7 +7686,7 @@ dependencies = [
 
 [[package]]
 name = "wikicraft-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -7700,7 +7700,7 @@ dependencies = [
 
 [[package]]
 name = "wikicraft-docs"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "age",
  "blake3",
@@ -7725,7 +7725,7 @@ dependencies = [
 
 [[package]]
 name = "wikicraft-mcp"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "chrono",
  "clap",
@@ -7742,7 +7742,7 @@ dependencies = [
 
 [[package]]
 name = "wikicraft-store"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -7754,7 +7754,7 @@ dependencies = [
 
 [[package]]
 name = "wikicraft-vault"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "blake3",
  "chrono",

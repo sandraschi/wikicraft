@@ -1,3 +1,33 @@
+# WikiCraft v0.4.2
+
+**Pre-release**, because the README has no Implemented / Partial / Planned feature matrix yet.
+
+Changes since v0.4.1.
+
+## What is new
+
+- MCP server: the protocol version is negotiated with the client instead of being hardcoded, so clients on an older protocol can connect.
+- Shared window library updated to craft-biz v0.3.7.
+- MIT and Apache-2.0 licence files; the source builds from a fresh clone, without a craft-biz checkout beside it.
+- Installer: asks you to close a running app before installing or uninstalling.
+
+## Downloads (Windows x64)
+
+- `wikicraft-0.4.2-setup.exe`: installer for your user account, no admin rights needed.
+- `wikicraft.exe`: the desktop window.
+- `wikicraft-mcp.exe`: command line and MCP server.
+- `wikicraft-v0.4.2.mcpb`: extension for Claude Desktop.
+- `wikicraft-manual-v0.4.2.pdf` and `.epub`: the manual.
+- `deu.traineddata`, `eng.traineddata`: text recognition models, needed only beside the plain exes.
+- `wikicraft-0.4.2-windows-x64-portable.zip`: the same programs in one folder.
+- `SHA256SUMS.txt`: checksums.
+
+The files are not code-signed. If Windows SmartScreen warns, choose More info > Run anyway.
+
+---
+
+Earlier releases:
+
 ## WikiCraft v0.4.1 (2026-12-12)
 
 Semantic search for vault spaces. The owner's manual for v0.4.0 still applies; its EPUB and

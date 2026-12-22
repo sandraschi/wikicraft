@@ -4,6 +4,13 @@ All released versions of WikiCraft, newest first. Dates are release dates. Each 
 carries the same notes (from `CHANGELOG_LATEST.md` at the time); downloads are on the
 [releases page](https://github.com/sandraschi/wikicraft/releases).
 
+## 0.4.2 - 2026-12-22
+
+- MCP server: the protocol version is negotiated with the client instead of being hardcoded, so clients on an older protocol can connect.
+- Shared window library updated to craft-biz v0.3.7.
+- MIT and Apache-2.0 licence files; the source builds from a fresh clone, without a craft-biz checkout beside it.
+- Installer: asks you to close a running app before installing or uninstalling.
+
 ## v0.4.1 (2026-12-12)
 
 Semantic search for vault spaces.
