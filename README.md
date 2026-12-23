@@ -203,4 +203,4 @@ now lists 25 tools (with the five read-only document-space tools added in Tier 7
 
 ## Product Requirements
 
-- [Product Requirements Document (PRD)](docs/PRD.md) — plain-language overview (Part 1) and engineering specification (Part 2).
+- [Product Requirements Document (PRD)](docs/PRD.md) - plain-language overview (Part 1) and engineering specification (Part 2).
