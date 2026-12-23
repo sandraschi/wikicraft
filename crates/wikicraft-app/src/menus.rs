@@ -263,6 +263,9 @@ pub fn full_menus(s: &MenuState, de: bool) -> Vec<Menu> {
         view,
         middle,
     };
+    // Since craft-biz 0.3.8 the shared titles follow the catalog locale, which
+    // `Bar::show` sets from the spec before it builds the menus. Do the same here.
+    craft_biz_ui::catalog::set_german(de);
     bookend::menus(&spec)
 }
 
