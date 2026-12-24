@@ -4,6 +4,14 @@ All released versions of WikiCraft, newest first. Dates are release dates. Each 
 carries the same notes (from `CHANGELOG_LATEST.md` at the time); downloads are on the
 [releases page](https://github.com/sandraschi/wikicraft/releases).
 
+## Unreleased
+
+- The window is on the shared craft suite shell, like the other back-office crafts: a rail with the eight views in three groups (Wiki, Document spaces, Notes), the standard menu bar, the tabbed Help Center from HELP.md, Project Files & Docs, the command palette (Ctrl+K), the signals dock, skins under View > Interface Theme (Archive Paper included) and the shared chat dock (Window > Chat, Ctrl+J) over the wiki and vault tools. Reading tools run without asking; anything that changes a page, pushes to GitHub or writes a vault note waits for a confirm card. Document-space tools stay out of the chat (stdio only, as designed).
+- `wikicraft --classic` opens the earlier window with its own skin drawer (backdrop and frame settings). SMBCraft's embedded WikiCraft is unchanged.
+- Fixed: the Pages view showed one row of the page tree and a few lines of the page, however large the window was. Tree and reader now use the window height.
+- Window options as in every craft: `--lang`, `--dark` / `--light`, `--skin`, `--view`, `--zoom`, `--size`, `--screenshot`, `--smoke`, `--db`, `--chat`, `--open-help`, `--select <vault note>` (`--note` still works).
+- Changed shortcut: Insert wiki-link no longer has Ctrl+K in the suite window (Ctrl+K is the command palette everywhere); it is on the Insert menu.
+
 ## 0.4.2 - 2026-12-22
 
 - Fixed: the standalone window never painted its background, so light mode showed dark text on black.

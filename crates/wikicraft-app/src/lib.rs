@@ -3,6 +3,7 @@
 
 mod docs_ui;
 pub mod menus;
+pub mod suite;
 mod vault_ui;
 
 use craft_biz::bus::Bus;
@@ -78,6 +79,9 @@ pub struct WikiCraftApp {
     vault: vault_ui::VaultUi,
     /// `--screenshot <png>`: render a few frames, save the window, close.
     shot: Option<shell::Shot>,
+    /// On the suite shell: no own header row or status line (the shell has
+    /// the rail, the search field, the menus and the status bar).
+    suite: bool,
 }
 
 /// WikiCraft's own appearance choice, kept beside `ui.json`. Skins are
@@ -236,6 +240,7 @@ impl WikiCraftApp {
             docs: docs_ui::DocsUi::new(),
             vault: vault_ui::VaultUi::new(),
             shot: None,
+            suite: false,
         };
         app.reload();
         if app.stats.page_count == 0 {
@@ -874,8 +879,9 @@ impl WikiCraftApp {
     fn render_body(&mut self, ui: &mut egui::Ui, standalone: bool) {
         let t = self.body_tokens(ui.ctx(), standalone);
 
-        // Header bar
-        ui.horizontal_wrapped(|ui| {
+        // Header bar (not on the suite shell, which has its own)
+        if !self.suite {
+            ui.horizontal_wrapped(|ui| {
             ui.heading(
                 RichText::new("WikiCraft Studio")
                     .size(19.0)
@@ -1039,13 +1045,14 @@ impl WikiCraftApp {
                 });
             }
         });
-        ui.label(
+            ui.label(
             RichText::new(
                 "Company Knowledge Base: handbook, policies, runbooks (SOPs = Standard Operating Procedures), and decisions - full-text FTS5 search, [[wiki-links]], and Markdown.",
             )
             .size(12.0)
             .color(t.text_weak),
         );
+        }
 
         // Expandable Import Bar
         if self.show_import_bar {
@@ -1269,7 +1276,11 @@ impl WikiCraftApp {
         // Main view switcher
         match self.view {
             View::Pages => {
-                ui.horizontal(|ui| {
+                // A plain horizontal row is one line high, which left the page
+                // tree and the reader a single row each; give them the window.
+                let body_h = (ui.available_height() - 96.0).max(240.0);
+                let body = egui::vec2(ui.available_width(), body_h);
+                ui.allocate_ui_with_layout(body, egui::Layout::left_to_right(egui::Align::Min), |ui| {
                         // Left sidebar: Documentation Tree
                         ui.vertical(|ui| {
                             ui.set_width(280.0);
@@ -1779,7 +1790,10 @@ impl WikiCraftApp {
             self.status_msg = msg;
         }
 
-        // Bottom status bar
+        // Bottom status bar (the suite shell shows it in its own)
+        if self.suite {
+            return;
+        }
         ui.separator();
         ui.horizontal(|ui| {
             ui.label(

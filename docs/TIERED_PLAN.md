@@ -46,6 +46,8 @@ Tier 1: Core Engine ──> Tier 2: MCP / CLI ──> Tier 3: Desktop UI ──>
 - [x] Headless `--smoke` parity validation (`wikicraft --smoke` checks the real WikiCraft menus, not the bare bookend).
 - [ ] Standalone release binary packaging and NSIS installer: `scripts/release.ps1` now builds `dist/wikicraft-<version>-setup.exe` with `installer/craft-installer.nsi` (skip with `-SkipInstaller`). Not yet run on Windows; tick this after the first successful release run.
 
+- [x] Suite shell (2026-12-24): the standalone window runs on `craft_biz_ui::app::Shell` (`crates/wikicraft-app/src/suite.rs`): rail, standard menus, Help Center, palette, signals dock, shell skins and the shared chat dock. The bookend window above stays behind `--classic`; SMBCraft still embeds `WikiCraftApp::render_embedded`. Open: page bodies and view text are English only (i18n is a separate block), and the page reader still shows `**bold**` unrendered (move it to the shared Markdown renderer).
+
 ### Tier 5 - Vault Spaces (memops functionality, `wikicraft-vault`)
 
 Design: [`specs/2026-12-01-vault-spaces-design.md`](specs/2026-12-01-vault-spaces-design.md).
