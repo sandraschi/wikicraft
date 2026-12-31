@@ -98,7 +98,7 @@ cargo build --release --workspace --features wikicraft-mcp/semantic; Need $LASTE
 $app = Join-Path $RepoRoot 'target\release\wikicraft.exe'
 $cli = Join-Path $RepoRoot 'target\release\wikicraft-mcp.exe'
 foreach ($f in $app, $cli) { if (-not (Test-Path $f)) { Fail "missing build output: $f" } }
-& $app --smoke; Need $LASTEXITCODE 'wikicraft --smoke'
+& $app --smoke | Out-Null; Need $LASTEXITCODE 'wikicraft --smoke'
 & $cli status | Out-Null; Need $LASTEXITCODE 'wikicraft-mcp status'
 $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"release-smoke","version":"0"}}}'
 $resp = $init | & $cli mcp | Select-Object -First 1
