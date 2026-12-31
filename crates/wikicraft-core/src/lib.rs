@@ -281,6 +281,18 @@ pub fn gh_wiki_remote_url(repo: &str) -> String {
     format!("https://github.com/{full}.wiki.git")
 }
 
+/// Git without a console window of its own; the app would flash one otherwise.
+fn git() -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new("git");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 /// Pull/clone a GitHub Wiki repository and ingest its markdown pages into SQLite FTS5.
 pub fn gh_wiki_pull(repo: &str, ctx: &mut Ctx) -> Result<Value, String> {
     let full_repo = normalize_gh_repo(repo);
@@ -293,7 +305,7 @@ pub fn gh_wiki_pull(repo: &str, ctx: &mut Ctx) -> Result<Value, String> {
 
     let git_dir = dir.join(".git");
     if git_dir.exists() {
-        let out = std::process::Command::new("git")
+        let out = git()
             .args(["-C", &dir.to_string_lossy(), "pull", "--rebase"])
             .output()
             .map_err(|e| format!("failed to run git pull: {e}"))?;
@@ -302,7 +314,7 @@ pub fn gh_wiki_pull(repo: &str, ctx: &mut Ctx) -> Result<Value, String> {
             return Err(format!("git pull failed: {err}"));
         }
     } else {
-        let out = std::process::Command::new("git")
+        let out = git()
             .args(["clone", &remote_url, &dir.to_string_lossy()])
             .output()
             .map_err(|e| format!("failed to run git clone: {e}"))?;
@@ -354,7 +366,7 @@ pub fn gh_wiki_push(repo: &str, custom_msg: Option<&str>, ctx: &mut Ctx) -> Resu
 
     let git_dir = dir.join(".git");
     if !git_dir.exists() {
-        let init_out = std::process::Command::new("git")
+        let init_out = git()
             .args(["-C", &dir.to_string_lossy(), "init", "-b", "master"])
             .output()
             .map_err(|e| format!("failed to git init: {e}"))?;
@@ -363,7 +375,7 @@ pub fn gh_wiki_push(repo: &str, custom_msg: Option<&str>, ctx: &mut Ctx) -> Resu
             return Err(format!("git init failed: {err}"));
         }
 
-        let _ = std::process::Command::new("git")
+        let _ = git()
             .args([
                 "-C",
                 &dir.to_string_lossy(),
@@ -417,17 +429,17 @@ pub fn gh_wiki_push(repo: &str, custom_msg: Option<&str>, ctx: &mut Ctx) -> Resu
     let _ = std::fs::write(dir.join("_Footer.md"), footer_content);
 
     // Git stage & commit
-    let _ = std::process::Command::new("git")
+    let _ = git()
         .args(["-C", &dir.to_string_lossy(), "add", "-A"])
         .output();
 
     let msg = custom_msg.unwrap_or("docs: sync wiki pages from WikiCraft");
-    let _ = std::process::Command::new("git")
+    let _ = git()
         .args(["-C", &dir.to_string_lossy(), "commit", "-m", msg])
         .output();
 
     // Push to remote (try master, fallback main)
-    let push_out = std::process::Command::new("git")
+    let push_out = git()
         .args([
             "-C",
             &dir.to_string_lossy(),
@@ -442,7 +454,7 @@ pub fn gh_wiki_push(repo: &str, custom_msg: Option<&str>, ctx: &mut Ctx) -> Resu
     let (pushed, push_info) = if push_out.status.success() {
         (true, "pushed to origin/master".to_string())
     } else {
-        let push_main = std::process::Command::new("git")
+        let push_main = git()
             .args(["-C", &dir.to_string_lossy(), "push", "-u", "origin", "main"])
             .output();
         if let Ok(ref pm) = push_main {
@@ -477,7 +489,7 @@ pub fn gh_wiki_status(repo: &str) -> Result<Value, String> {
 
     let mut commit_info = "not initialized".to_string();
     if exists {
-        if let Ok(out) = std::process::Command::new("git")
+        if let Ok(out) = git()
             .args(["-C", &dir.to_string_lossy(), "log", "-1", "--oneline"])
             .output()
         {
