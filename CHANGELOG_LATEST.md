@@ -4,6 +4,7 @@
 
 ## What is new
 
+- Fixed: Copy and paste work with other programs, and web links open in the browser. Before, neither did. Languages such as Japanese and Chinese show up properly.
 - The installer, the portable zip and the Claude extension bring the Visual C++ runtime along, so the programs start on a fresh Windows. The plain `.exe` files still need it installed.
 - No black console window beside the app, and none flashes up when it uses git.
 - The window is on the shared craft shell: eight views in three groups, standard menus, Help Center, command palette (Ctrl+K), skins, and a chat over the wiki and vault tools. Reading runs without asking; anything that changes a page, pushes to GitHub or writes a vault note waits for your confirmation.

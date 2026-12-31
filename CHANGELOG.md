@@ -6,6 +6,7 @@ carries the same notes (from `CHANGELOG_LATEST.md` at the time); downloads are o
 
 ## 0.5.0 - 2026-12-31
 
+- Fixed: Copy and paste work with other programs, and web links open in the browser. Before, neither did. Languages such as Japanese and Chinese show up properly.
 - Fixed: The installer, the portable zip and the Claude extension bring the Visual C++ runtime along, so the programs start on a fresh Windows. The plain `.exe` files still need it installed.
 - Fixed: No black console window beside the app, and none flashes up when it uses git.
 - Shared window library updated to craft-biz v0.3.13: A saved zoom is applied once the window has its size.
