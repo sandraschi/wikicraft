@@ -1,26 +1,25 @@
-# WikiCraft v0.4.2
+# WikiCraft v0.5.0
 
 **Pre-release**, because the README has no Implemented / Partial / Planned feature matrix yet.
 
-Changes since v0.4.1.
-
 ## What is new
 
-- Fixed: the standalone window never painted its background, so light mode showed dark text on black.
-- MCP server: the protocol version is negotiated with the client instead of being hardcoded, so clients on an older protocol can connect.
-- Shared window library updated to craft-biz v0.3.7.
-- MIT and Apache-2.0 licence files; the source builds from a fresh clone, without a craft-biz checkout beside it.
-- Installer: asks you to close a running app before installing or uninstalling.
+- The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
+- No black console window beside the app, and none flashes up when it uses git.
+- The window is on the shared craft shell: eight views in three groups, standard menus, Help Center, command palette (Ctrl+K), skins, and a chat over the wiki and vault tools. Reading runs without asking; anything that changes a page, pushes to GitHub or writes a vault note waits for your confirmation.
+- The Pages view uses the whole window height. It showed one row of the page tree before.
+- `wikicraft --classic` opens the earlier window.
+- Changed shortcut: Insert wiki-link is on the Insert menu, Ctrl+K is the command palette.
+- A saved zoom is applied once the window has its size.
 
 ## Downloads (Windows x64)
 
-- `wikicraft-0.4.2-setup.exe`: installer for your user account, no admin rights needed.
+- `wikicraft-0.5.0-setup.exe`: installer for your user account, no admin rights needed.
 - `wikicraft.exe`: the desktop window.
 - `wikicraft-mcp.exe`: command line and MCP server.
-- `wikicraft-v0.4.2.mcpb`: extension for Claude Desktop.
-- `wikicraft-manual-v0.4.2.pdf` and `.epub`: the manual.
+- `wikicraft-v0.5.0.mcpb`: extension for Claude Desktop.
 - `deu.traineddata`, `eng.traineddata`: text recognition models, needed only beside the plain exes.
-- `wikicraft-0.4.2-windows-x64-portable.zip`: the same programs in one folder.
+- `wikicraft-0.5.0-windows-x64-portable.zip`: the same programs in one folder.
 - `SHA256SUMS.txt`: checksums.
 
 The files are not code-signed. If Windows SmartScreen warns, choose More info > Run anyway.
@@ -28,6 +27,11 @@ The files are not code-signed. If Windows SmartScreen warns, choose More info > 
 ---
 
 Earlier releases:
+
+## WikiCraft v0.4.2 (2026-12-22)
+
+- Light mode shows a light background; dark text on black before. MCP protocol version negotiated with the client.
+  The manual for 0.4.2 still applies and stays attached to that release.
 
 ## WikiCraft v0.4.1 (2026-12-12)
 

@@ -4,8 +4,11 @@ All released versions of WikiCraft, newest first. Dates are release dates. Each 
 carries the same notes (from `CHANGELOG_LATEST.md` at the time); downloads are on the
 [releases page](https://github.com/sandraschi/wikicraft/releases).
 
-## Unreleased
+## 0.5.0 - 2026-12-31
 
+- Fixed: The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
+- Fixed: No black console window beside the app, and none flashes up when it uses git.
+- Shared window library updated to craft-biz v0.3.13: A saved zoom is applied once the window has its size.
 - The window is on the shared craft suite shell, like the other back-office crafts: a rail with the eight views in three groups (Wiki, Document spaces, Notes), the standard menu bar, the tabbed Help Center from HELP.md, Project Files & Docs, the command palette (Ctrl+K), the signals dock, skins under View > Interface Theme (Archive Paper included) and the shared chat dock (Window > Chat, Ctrl+J) over the wiki and vault tools. Reading tools run without asking; anything that changes a page, pushes to GitHub or writes a vault note waits for a confirm card. Document-space tools stay out of the chat (stdio only, as designed).
 - `wikicraft --classic` opens the earlier window with its own skin drawer (backdrop and frame settings). SMBCraft's embedded WikiCraft is unchanged.
 - Fixed: the Pages view showed one row of the page tree and a few lines of the page, however large the window was. Tree and reader now use the window height.
