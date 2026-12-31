@@ -105,6 +105,13 @@ $resp = $init | & $cli mcp | Select-Object -First 1
 if ($resp -notmatch '"result"') { Fail "MCP initialize returned no result: $resp" }
 Write-Ok 'smoke: app --smoke, cli status, MCP initialize'
 
+# ONNX Runtime needs the dynamic C++ runtime, so it cannot be linked in. The installer, the zip
+# and the mcpb bring Microsoft's redistributable files, which a fresh Windows lacks.
+$vcDir = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue |
+    Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
+if (-not $vcDir) { Fail 'no Visual Studio VC\Redist folder found (Microsoft C++ runtime files)' }
+$vcDlls = @('msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll' | ForEach-Object { (Get-Item (Join-Path $vcDir.FullName $_) -ErrorAction Stop).FullName })
+
 # ---- Phase 3: stage artifacts -----------------------------------------------
 Write-Phase 'Phase 3: artifacts'
 if (Test-Path $Dist) { Remove-Item $Dist -Recurse -Force }
@@ -143,7 +150,7 @@ foreach ($f in $app, $cli) {
 
 # Launcher portable zip: {id}-{version}-windows-x64-portable.zip
 $zip = Join-Path $Dist "$RepoName-$Version-windows-x64-portable.zip"
-Compress-Archive -Path $app, $cli, $TessStage -DestinationPath $zip -Force
+Compress-Archive -Path (@($app, $cli, $TessStage) + $vcDlls) -DestinationPath $zip -Force
 Write-Ok "launcher zip: $(Split-Path -Leaf $zip)"
 $assets += $zip
 
@@ -156,7 +163,7 @@ if (-not $SkipInstaller) {
         '/DPRODUCT_NAME=WikiCraft' "/DPRODUCT_ID=$RepoName" "/DPRODUCT_VERSION=$Version" `
         '/DAPP_EXE=wikicraft.exe' '/DCLI_EXE=wikicraft-mcp.exe' `
         "/DBIN_DIR=$(Join-Path $RepoRoot 'target\release')" "/DSRC_DIR=$RepoRoot" "/DOUT_FILE=$setup" `
-        "/DEXTRA_DIR=$TessStage" '/DEXTRA_NAME=tessdata' `
+        "/DEXTRA_DIR=$TessStage" '/DEXTRA_NAME=tessdata' "/DVC_DIR=$($vcDir.FullName)" `
         (Join-Path $RepoRoot 'installer\craft-installer.nsi')
     Need $LASTEXITCODE 'makensis'
     Write-Ok "installer: $(Split-Path -Leaf $setup) ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)"
@@ -171,6 +178,7 @@ if (-not $SkipMcpb) {
     $manifest = (Get-Content (Join-Path $RepoRoot 'mcpb\manifest.json') -Raw) -replace '__VERSION__', $Version
     [IO.File]::WriteAllText((Join-Path $mstage 'manifest.json'), $manifest, (New-Object Text.UTF8Encoding $false))
     Copy-Item $cli $mstage
+    Copy-Item $vcDlls $mstage
     $mcpb = Join-Path $Dist "$RepoName-v$Version.mcpb"
     & $bunx '@anthropic-ai/mcpb' validate (Join-Path $mstage 'manifest.json'); Need $LASTEXITCODE 'mcpb validate manifest'
     & $bunx '@anthropic-ai/mcpb' pack $mstage $mcpb; Need $LASTEXITCODE 'mcpb pack'

@@ -6,7 +6,7 @@ carries the same notes (from `CHANGELOG_LATEST.md` at the time); downloads are o
 
 ## 0.5.0 - 2026-12-31
 
-- Fixed: The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
+- Fixed: The installer, the portable zip and the Claude extension bring the Visual C++ runtime along, so the programs start on a fresh Windows. The plain `.exe` files still need it installed.
 - Fixed: No black console window beside the app, and none flashes up when it uses git.
 - Shared window library updated to craft-biz v0.3.13: A saved zoom is applied once the window has its size.
 - The window is on the shared craft suite shell, like the other back-office crafts: a rail with the eight views in three groups (Wiki, Document spaces, Notes), the standard menu bar, the tabbed Help Center from HELP.md, Project Files & Docs, the command palette (Ctrl+K), the signals dock, skins under View > Interface Theme (Archive Paper included) and the shared chat dock (Window > Chat, Ctrl+J) over the wiki and vault tools. Reading tools run without asking; anything that changes a page, pushes to GitHub or writes a vault note waits for a confirm card. Document-space tools stay out of the chat (stdio only, as designed).

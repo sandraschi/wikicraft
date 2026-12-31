@@ -1,8 +1,3 @@
 # Tesseract models the tesseract-rs build downloads (wikicraft-docs, feature ocr).
 [env]
 TESSERACT_RS_TESSDATA_LANGUAGES = "deu,eng"
-
-# The C runtime is built in. Without it the programs need VCRUNTIME140.dll,
-# which a fresh Windows does not have, and do not start.
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]

@@ -78,6 +78,12 @@ Section "${PRODUCT_NAME}" SEC01
 !ifdef CLI_EXE
   File "${BIN_DIR}\${CLI_EXE}"
 !endif
+!ifdef VC_DIR
+  File "${VC_DIR}\msvcp140.dll"
+  File "${VC_DIR}\msvcp140_1.dll"
+  File "${VC_DIR}\vcruntime140.dll"
+  File "${VC_DIR}\vcruntime140_1.dll"
+!endif
   File /nonfatal "${SRC_DIR}\README.md"
   File /nonfatal "${SRC_DIR}\HELP.md"
   File /nonfatal "${SRC_DIR}\CHANGELOG.md"
@@ -111,6 +117,12 @@ Section Uninstall
   Delete "$INSTDIR\${APP_EXE}"
 !ifdef CLI_EXE
   Delete "$INSTDIR\${CLI_EXE}"
+!endif
+!ifdef VC_DIR
+  Delete "$INSTDIR\msvcp140.dll"
+  Delete "$INSTDIR\msvcp140_1.dll"
+  Delete "$INSTDIR\vcruntime140.dll"
+  Delete "$INSTDIR\vcruntime140_1.dll"
 !endif
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\HELP.md"

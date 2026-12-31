@@ -4,7 +4,7 @@
 
 ## What is new
 
-- The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
+- The installer, the portable zip and the Claude extension bring the Visual C++ runtime along, so the programs start on a fresh Windows. The plain `.exe` files still need it installed.
 - No black console window beside the app, and none flashes up when it uses git.
 - The window is on the shared craft shell: eight views in three groups, standard menus, Help Center, command palette (Ctrl+K), skins, and a chat over the wiki and vault tools. Reading runs without asking; anything that changes a page, pushes to GitHub or writes a vault note waits for your confirmation.
 - The Pages view uses the whole window height. It showed one row of the page tree before.
